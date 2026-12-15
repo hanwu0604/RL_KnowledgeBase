@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RL KnowledgeBase · 强化学习知识文档与交互式工作台</title>
+  <style>
+    :root {
+      --bg: #0a0f1e;
+      --surface: #11182c;
+      --surface-2: #17213a;
+      --text: #e8eef9;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.2);
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --accent-3: #2dd4bf;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.14), transparent 42%),
+                  radial-gradient(circle at 85% 10%, rgba(167, 139, 250, 0.1), transparent 36%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      flex-direction: column;
+    }
+
+    main {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 56px 24px 48px;
+      flex: 1;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-3);
+      background: rgba(45, 212, 191, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 4vw, 36px);
+      letter-spacing: 0.2px;
+    }
+
+    .lead {
+      margin: 0 0 32px;
+      color: var(--muted);
+      font-size: 15.5px;
+      max-width: 720px;
+    }
+
+    .topic-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px 26px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+
+    .topic-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .topic-card h2 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--accent);
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .topic-desc {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0 0 20px;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .action-btn {
+      display: block;
+      text-decoration: none;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      background: #1d2a49;
+    }
+
+    .action-btn.primary {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: linear-gradient(150deg, rgba(56, 189, 248, 0.16), var(--surface-2));
+    }
+
+    .action-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #ffffff;
+    }
+
+    .action-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    footer {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px 24px 32px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge">Reinforcement Learning Engineering Notes</div>
+    <h1>RL KnowledgeBase</h1>
+    <p class="lead">
+      面向强化学习与机器人算法工程师的专题技术笔记与交互式原理工作台，沉淀核心架构闭环、数学公式推导与仿真到真机调参实操。
+    </p>
+
+    <section class="topic-card" aria-label="HIL-SERL 专题">
+      <div class="topic-header">
+        <h2>HIL-SERL · Human-in-the-Loop Sample-Efficient RL</h2>
+        <div class="tags">
+          <span class="tag">SAC / RLPD</span>
+          <span class="tag">Dual Replay Buffers</span>
+          <span class="tag">LeRobot Sim2Real</span>
+        </div>
+      </div>
+      <p class="topic-desc">
+        涵盖异步 Actor–Learner 系统闭环、Prior / Online 50/50 对称采样、二元奖励分类器与 terminated / truncated 边界区分、Squashed Gaussian Actor、多 Critic LayerNorm 集成、软 TD-Target 与三大 Loss 实时沙盒。
+      </p>
+      <div class="actions">
+        <a class="action-btn primary" href="hil-serl/web/hil-serl-workbench.html">
+          <div class="action-title">进入 HIL-SERL 交互式工作台 &rarr;</div>
+          <div class="action-sub">可点击四模块闭环、核心公式速查与 9 参数实时 TD-Target / 三大 Loss 沙盒</div>
+        </a>
+        <a class="action-btn" href="https://github.com/hanwu0604/RL_KnowledgeBase/blob/main/hil-serl/docs/hil-serl-notes.md" target="_blank" rel="noopener">
+          <div class="action-title">阅读 HIL-SERL 核心知识文档 &nearr;</div>
+          <div class="action-sub">在 GitHub 上阅读完整 Markdown（含 Mermaid 架构图、LaTeX 公式与监控排查表）</div>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>RL KnowledgeBase · Hosted on GitHub Pages</span>
+    <a href="https://github.com/hanwu0604/RL_KnowledgeBase" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
+  </footer>
+</body>
+</html>

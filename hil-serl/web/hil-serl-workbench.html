@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HIL-SERL 交互式工程工作台 · Actor / Critic / TD-Target / 三大 Loss</title>
+  <style>
+    :root {
+      --bg: #0a0f1e;
+      --surface: #11182c;
+      --surface-2: #17213a;
+      --surface-3: #1e2b4b;
+      --text: #e8eef9;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.2);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --accent-3: #2dd4bf;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.1), transparent 40%),
+                  radial-gradient(circle at 85% 5%, rgba(167, 139, 250, 0.08), transparent 35%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(10, 15, 30, 0.85);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill-link {
+      text-decoration: none;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .pill-link:hover {
+      border-color: var(--accent);
+      background: var(--surface-3);
+    }
+
+    main {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+      display: grid;
+      gap: 22px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 17px;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subtitle {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+    }
+
+    /* Interactive Architecture Loop */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .arch-grid {
+        grid-template-columns: repeat(2, minmax(160px, 1fr));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .arch-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .arch-node {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 14px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+      position: relative;
+    }
+
+    .arch-node:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+    }
+
+    .arch-node.active {
+      border-color: var(--accent);
+      background: linear-gradient(160deg, rgba(56, 189, 248, 0.14), var(--surface-2));
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .arch-step {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent-3);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .arch-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .arch-brief {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .arch-detail {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent-3);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+    }
+
+    .arch-detail h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      color: var(--accent-3);
+    }
+
+    .arch-detail p {
+      margin: 0 0 6px;
+      color: var(--text);
+    }
+
+    .arch-detail .arch-meta {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Math / Formula cards */
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .tag.purple {
+      background: rgba(167, 139, 250, 0.12);
+      color: var(--accent-2);
+      border-color: rgba(167, 139, 250, 0.28);
+    }
+
+    .tag.teal {
+      background: rgba(45, 212, 191, 0.12);
+      color: var(--accent-3);
+      border-color: rgba(45, 212, 191, 0.28);
+    }
+
+    .formula-box {
+      background: #0d1426;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 11px 14px;
+      margin: 10px 0;
+      overflow-x: auto;
+      font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+      font-size: 15px;
+      color: #f1f5f9;
+      white-space: nowrap;
+    }
+
+    .formula-box.purple { border-left-color: var(--accent-2); }
+    .formula-box.teal { border-left-color: var(--accent-3); }
+    .formula-box.warn { border-left-color: var(--warn); }
+
+    .formula-label {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      letter-spacing: 0.3px;
+    }
+
+    ul.clean-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    ul.clean-list li {
+      margin-bottom: 6px;
+    }
+
+    ul.clean-list strong {
+      color: var(--text);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: rgba(148, 163, 184, 0.14);
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: #e2e8f0;
+    }
+
+    /* Sandbox Controls */
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .preset-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface-3);
+    }
+
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      color: #ffffff;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .ctrl {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+    }
+
+    .ctrl label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 7px;
+      gap: 6px;
+    }
+
+    .ctrl .val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 13px;
+    }
+
+    .ctrl-hint {
+      margin-top: 4px;
+      font-size: 11px;
+      color: #7c8da6;
+    }
+
+    /* Metrics Output */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .metric {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 15px;
+    }
+
+    .metric .k {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric .v {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 22px;
+      font-weight: 700;
+      margin: 5px 0 4px;
+      color: var(--good);
+    }
+
+    .metric .sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* Visual Breakdown Panel */
+    .viz-panel {
+      background: #0d1426;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+      margin-bottom: 16px;
+    }
+
+    .viz-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 78px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 600px) {
+      .bar-row {
+        grid-template-columns: 125px 1fr 68px;
+      }
+    }
+
+    .bar-track {
+      height: 12px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.18s ease;
+    }
+
+    .bar-num {
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--text);
+    }
+
+    /* Diagnostic Alerts */
+    .alerts-stack {
+      display: grid;
+      gap: 9px;
+    }
+
+    .alert-item {
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .alert-item.good {
+      background: rgba(52, 211, 153, 0.1);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+    }
+
+    .alert-item.warn {
+      background: rgba(251, 191, 36, 0.1);
+      border-color: rgba(251, 191, 36, 0.38);
+      color: #fde68a;
+    }
+
+    .alert-item.bad {
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.42);
+      color: #fecaca;
+    }
+
+    .alert-item.info {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+    }
+
+    footer {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px 36px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>HIL-SERL 交互式工程工作台</h1>
+        <p>异步 Actor–Learner 闭环 · SAC / RLPD 底座 · 软 TD-Target 与三大 Loss 实时数值沙盒</p>
+      </div>
+      <nav class="nav-links" aria-label="页面导航">
+        <a class="pill-link" href="../../index.html">知识库首页</a>
+        <a class="pill-link" href="#architecture">闭环架构</a>
+        <a class="pill-link" href="#formulas">核心公式</a>
+        <a class="pill-link" href="#sandbox">数值沙盒</a>
+        <a class="pill-link" href="https://github.com/hanwu0604/RL_KnowledgeBase/blob/main/hil-serl/docs/hil-serl-notes.md" target="_blank" rel="noopener">阅读文字笔记 &nearr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Section 1: Interactive Closed-Loop Architecture -->
+    <section class="card" id="architecture">
+      <div class="section-head">
+        <h2>1. HIL-SERL 异步闭环架构（点击模块查看工程要点）</h2>
+        <span class="subtitle">Actor 实时控制与 Learner 高 UTD 梯度更新解耦</span>
+      </div>
+
+      <div class="arch-grid" role="tablist" aria-label="HIL-SERL 四大模块">
+        <button class="arch-node active" type="button" data-module="actor" role="tab" aria-selected="true">
+          <div class="arch-step">Module 01</div>
+          <div class="arch-title">Actor / 安全交互与 HiL 仲裁</div>
+          <div class="arch-brief">固定频率推理、人工纠偏接管、工作空间与力限护栏</div>
+        </button>
+        <button class="arch-node" type="button" data-module="buffers" role="tab" aria-selected="false">
+          <div class="arch-step">Module 02</div>
+          <div class="arch-title">双池存储与对称采样</div>
+          <div class="arch-brief">Prior Buffer + Online Buffer 按 50/50 拼接 Batch</div>
+        </button>
+        <button class="arch-node" type="button" data-module="reward" role="tab" aria-selected="false">
+          <div class="arch-step">Module 03</div>
+          <div class="arch-title">二元奖励与边界判定</div>
+          <div class="arch-brief">视觉奖励分类器 + 区分 terminated / truncated</div>
+        </button>
+        <button class="arch-node" type="button" data-module="learner" role="tab" aria-selected="false">
+          <div class="arch-step">Module 04</div>
+          <div class="arch-title">Learner 高 UTD 训练引擎</div>
+          <div class="arch-brief">SAC / RLPD 更新多 Critic、Actor、温度 α 并同步权重</div>
+        </button>
+      </div>
+
+      <div class="arch-detail" id="arch_detail_panel"></div>
+    </section>
+
+    <!-- Section 2: Core Networks, Soft TD-Target & Three Losses -->
+    <section class="grid-2" id="formulas">
+      <article class="card">
+        <h2>2A. Actor 策略网络与 Policy Loss</h2>
+        <div class="tag-row">
+          <span class="tag">Squashed Gaussian</span>
+          <span class="tag">tanh Jacobian 修正</span>
+          <span class="tag">重参数化采样</span>
+        </div>
+        <div class="formula-box">
+          <span class="formula-label">Reparameterization &amp; Log-Prob Correction</span>
+          <i>u</i> = <i>μ</i><sub><i>θ</i></sub>(<i>s</i>) + <i>σ</i><sub><i>θ</i></sub>(<i>s</i>) ⊙ <i>ε</i>,&nbsp; <i>ã</i> = tanh(<i>u</i>)<br />
+          log <i>π</i><sub><i>θ</i></sub>(<i>ã</i> | <i>s</i>) = log 𝒩(<i>u</i> | <i>μ</i><sub><i>θ</i></sub>, <i>Σ</i><sub><i>θ</i></sub>) &minus; &Sigma;<sub><i>i</i></sub> log(1 &minus; tanh<sup>2</sup>(<i>u</i><sub><i>i</i></sub>) + <i>ε</i>)
+        </div>
+        <div class="formula-box purple">
+          <span class="formula-label">Loss #2 · Actor Policy Loss</span>
+          <i>L</i><sub><i>π</i></sub>(<i>θ</i>) = 𝔼<sub><i>s</i>~𝒟<sub>mix</sub>, <i>ã</i>~<i>π</i><sub><i>θ</i></sub></sub> [ <i>α</i> log <i>π</i><sub><i>θ</i></sub>(<i>ã</i> | <i>s</i>) &minus; min<sub><i>j</i></sub> <i>Q</i><sub><i>φ</i><sub><i>j</i></sub></sub>(<i>s</i>, <i>ã</i>) ]
+        </div>
+        <ul class="clean-list">
+          <li><strong>梯度路径：</strong>固定 Critic 参数，梯度经重参数化动作 <i>ã</i> 回传至 <i>θ</i>；图像编码器输入通常在 Actor 端执行 <code>stop_gradient</code> 以防表征抖动。</li>
+          <li><strong>实操防雷：</strong>对数标准差 <code>log_std</code> 需裁剪（如 <code>[-5, 2]</code>）；数值实现使用 <code>2*(log(2) - u - softplus(-2u))</code> 避免 tanh 饱和区下溢。</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>2B. 多 Critic 集成、软 TD-Target 与 MSBE Loss</h2>
+        <div class="tag-row">
+          <span class="tag teal">Critic Ensemble</span>
+          <span class="tag teal">LayerNorm</span>
+          <span class="tag teal">Subset Min &amp; Polyak</span>
+        </div>
+        <div class="formula-box teal">
+          <span class="formula-label">Soft TD-Target (with no_grad)</span>
+          <i>y</i> = <i>r</i> + <i>γ</i>(1 &minus; <i>d</i><sub>term</sub>) ( min<sub><i>j</i> &isin; 𝒮</sub> <i>Q</i><sub><i>φ̄</i><sub><i>j</i></sub></sub>(<i>s</i>&prime;, <i>a</i>&prime;) &minus; <i>α</i> log <i>π</i><sub><i>θ</i></sub>(<i>a</i>&prime; | <i>s</i>&prime;) )
+        </div>
+        <div class="formula-box">
+          <span class="formula-label">Loss #1 · Critic MSBE Loss &amp; Polyak Soft Update</span>
+          <i>L</i><sub><i>Q</i></sub>(<i>φ</i><sub><i>j</i></sub>) = 𝔼 [ &frac12; ( <i>Q</i><sub><i>φ</i><sub><i>j</i></sub></sub>(<i>s</i>, <i>a</i>) &minus; <i>y</i> )<sup>2</sup> ], &nbsp;&nbsp; <i>φ̄</i><sub><i>j</i></sub> &larr; (1 &minus; <i>τ</i>)<i>φ̄</i><sub><i>j</i></sub> + <i>τ</i><i>φ</i><sub><i>j</i></sub>
+        </div>
+        <ul class="clean-list">
+          <li><strong>高 UTD 稳定性（RLPD）：</strong>多 Critic 集成（常取 <i>N</i> = 2~10）配合 <strong>LayerNorm</strong> 与随机子集 𝒮 取最小，抑制高 UTD 下的过估计与 Q 值发散。</li>
+          <li><strong>边界掩码：</strong>仅 <code>terminated</code> 令 <i>d</i><sub>term</sub> = 1 清零自举；<code>truncated</code>（超时截断）必须保持 <i>d</i><sub>term</sub> = 0 保留未来价值估计。</li>
+        </ul>
+      </article>
+
+      <article class="card" style="grid-column: 1 / -1;">
+        <div class="section-head">
+          <h2>2C. 自适应温度 α Loss（Automatic Entropy Tuning）</h2>
+          <span class="subtitle">自动调节探索-利用权衡，避免手动调死 α</span>
+        </div>
+        <div class="grid-2" style="align-items: center;">
+          <div class="formula-box warn" style="margin: 0;">
+            <span class="formula-label">Loss #3 · Temperature α Loss (α = exp(log α))</span>
+            <i>L</i><sub><i>α</i></sub>(log <i>α</i>) = 𝔼<sub><i>s</i>~𝒟<sub>mix</sub>, <i>a</i>~<i>π</i><sub><i>θ</i></sub></sub> [ &minus;<i>α</i> ( sg(log <i>π</i><sub><i>θ</i></sub>(<i>a</i> | <i>s</i>)) + ℋ̄ ) ]
+          </div>
+          <ul class="clean-list" style="margin: 0;">
+            <li><strong>直觉判据：</strong>当前策略熵 ℋ(<i>π</i>) = &minus;𝔼[log <i>π</i>]。当 ℋ(<i>π</i>) &lt; ℋ̄（策略过于确定）时，梯度推动 <strong><i>α</i> 增大</strong>以鼓励探索；当 ℋ(<i>π</i>) &gt; ℋ̄（动作太随机）时，梯度推动 <strong><i>α</i> 减小</strong>。</li>
+            <li><strong>目标熵设定：</strong>经典默认值 ℋ̄ = &minus;dim(𝒜)（例如 6-DoF 末端动作取 &minus;6.0；精细接触装配常适当调小目标熵或设低初始 <i>α</i> 减少末期抖动）。</li>
+          </ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- Section 3: Interactive Numerical Sandbox -->
+    <section class="card" id="sandbox">
+      <div class="section-head">
+        <h2>3. 软 TD-Target 与三大 Loss 实时数值沙盒</h2>
+        <span class="subtitle">拖动滑块或切换预设场景，观察 y、L<sub>Q</sub>、L<sub>π</sub>、L<sub>α</sub> 及工程诊断实时变化</span>
+      </div>
+
+      <div class="presets" role="group" aria-label="快捷实验场景">
+        <button class="preset-btn active" type="button" data-preset="normal">标准探索步 (活跃轨迹)</button>
+        <button class="preset-btn" type="button" data-preset="terminated">成功终止 (terminated, r=1)</button>
+        <button class="preset-btn" type="button" data-preset="truncated">超时截断 (truncated 保留自举)</button>
+        <button class="preset-btn" type="button" data-preset="high_utd">高 UTD + Q 虚高风险</button>
+        <button class="preset-btn" type="button" data-preset="low_entropy">策略熵坍塌 (需升温 α)</button>
+      </div>
+
+      <div class="controls-grid">
+        <div class="ctrl">
+          <label for="r">即时奖励 <i>r</i> <span class="val" id="v_r">0.00</span></label>
+          <input id="r" type="range" min="0" max="1" step="0.05" value="0.00" />
+          <div class="ctrl-hint">二元分类器典型输出 0 或 1</div>
+        </div>
+        <div class="ctrl">
+          <label for="gamma">折扣因子 <i>γ</i> <span class="val" id="v_gamma">0.990</span></label>
+          <input id="gamma" type="range" min="0.90" max="0.999" step="0.001" value="0.99" />
+          <div class="ctrl-hint">长时域操作常取 0.98 ~ 0.99</div>
+        </div>
+        <div class="ctrl">
+          <label for="alpha">温度系数 <i>α</i> <span class="val" id="v_alpha">0.10</span></label>
+          <input id="alpha" type="range" min="0.01" max="0.50" step="0.01" value="0.10" />
+          <div class="ctrl-hint">控制熵正则权重，由 L<sub>α</sub> 自适应调节</div>
+        </div>
+        <div class="ctrl">
+          <label for="qnext">min <i>Q</i><sub>target</sub>(<i>s</i>&prime;, <i>a</i>&prime;) <span class="val" id="v_qnext">4.50</span></label>
+          <input id="qnext" type="range" min="-2" max="15" step="0.1" value="4.50" />
+          <div class="ctrl-hint">Target Critic 子集 𝒮 最小值</div>
+        </div>
+        <div class="ctrl">
+          <label for="logpi">log <i>π</i>(<i>a</i>&prime; | <i>s</i>&prime;) <span class="val" id="v_logpi">-1.20</span></label>
+          <input id="logpi" type="range" min="-6" max="8" step="0.1" value="-1.20" />
+          <div class="ctrl-hint">连续密度下可正可负；当前熵 ℋ = &minus;log <i>π</i></div>
+        </div>
+        <div class="ctrl">
+          <label for="qcurr">当前预测 <i>Q</i><sub><i>φ</i></sub>(<i>s</i>, <i>a</i>) <span class="val" id="v_qcurr">4.80</span></label>
+          <input id="qcurr" type="range" min="-2" max="15" step="0.1" value="4.80" />
+          <div class="ctrl-hint">用于计算 TD 误差与 Actor 代理目标</div>
+        </div>
+        <div class="ctrl">
+          <label for="htarget">目标熵 ℋ̄ <span class="val" id="v_htarget">-4.00</span></label>
+          <input id="htarget" type="range" min="-8" max="-0.5" step="0.5" value="-4.0" />
+          <div class="ctrl-hint">常取 &minus;dim(𝒜)（如 4~7 维动作）</div>
+        </div>
+        <div class="ctrl">
+          <label for="utd">UTD 倍率 <span class="val" id="v_utd">10</span></label>
+          <input id="utd" type="range" min="1" max="32" step="1" value="10" />
+          <div class="ctrl-hint">每采集 1 步执行的梯度更新次数</div>
+        </div>
+        <div class="ctrl">
+          <label for="done_mode">回合结束边界模式</label>
+          <select id="done_mode">
+            <option value="active">未结束 active (d = 0)</option>
+            <option value="terminated">真正终止 terminated (d = 1)</option>
+            <option value="truncated">超时截断 truncated (保留自举)</option>
+          </select>
+          <div class="ctrl-hint">仅 terminated 清零未来价值自举</div>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="k">软 TD-Target (<i>y</i>)</div>
+          <div class="v" id="out_y">-</div>
+          <div class="sub" id="out_y_sub">TD 误差 δ = Q &minus; y</div>
+        </div>
+        <div class="metric">
+          <div class="k">Critic MSBE Loss (<i>L</i><sub><i>Q</i></sub>)</div>
+          <div class="v" id="out_lq">-</div>
+          <div class="sub">0.5 &times; (Q<sub>φ</sub> &minus; y)<sup>2</sup></div>
+        </div>
+        <div class="metric">
+          <div class="k">Actor Policy Loss 代理项 (<i>L</i><sub><i>π</i></sub>)</div>
+          <div class="v" id="out_lpi">-</div>
+          <div class="sub">α&middot;log π &minus; Q（越小代表价值/熵越优）</div>
+        </div>
+        <div class="metric">
+          <div class="k">Temperature Loss (<i>L</i><sub><i>α</i></sub>)</div>
+          <div class="v" id="out_lalpha">-</div>
+          <div class="sub" id="out_alpha_dir">&minus;α&middot;(log π + ℋ̄)</div>
+        </div>
+      </div>
+
+      <!-- Component Breakdown Visualizer -->
+      <div class="viz-panel">
+        <div class="viz-title">
+          <span>软 TD-Target 分量拆解与当前 Q 预测对比</span>
+          <span class="subtitle" id="viz_summary">-</span>
+        </div>
+        <div class="bar-row">
+          <span>即时奖励 <i>r</i></span>
+          <div class="bar-track"><div class="bar-fill" id="bar_r" style="background: var(--accent-3);"></div></div>
+          <span class="bar-num" id="num_r">0.000</span>
+        </div>
+        <div class="bar-row">
+          <span>折扣目标 Q 项</span>
+          <div class="bar-track"><div class="bar-fill" id="bar_q" style="background: var(--accent);"></div></div>
+          <span class="bar-num" id="num_q">0.000</span>
+        </div>
+        <div class="bar-row">
+          <span>折扣熵奖励 (&minus;γ&alpha;log&pi;&prime;)</span>
+          <div class="bar-track"><div class="bar-fill" id="bar_ent" style="background: var(--accent-2);"></div></div>
+          <span class="bar-num" id="num_ent">0.000</span>
+        </div>
+        <div class="bar-row">
+          <span>合成 Soft TD-Target (<i>y</i>)</span>
+          <div class="bar-track"><div class="bar-fill" id="bar_y" style="background: var(--good);"></div></div>
+          <span class="bar-num" id="num_y">0.000</span>
+        </div>
+        <div class="bar-row" style="margin-bottom: 0;">
+          <span>当前预测 <i>Q</i><sub><i>φ</i></sub>(<i>s</i>, <i>a</i>)</span>
+          <div class="bar-track"><div class="bar-fill" id="bar_qcurr" style="background: var(--warn);"></div></div>
+          <span class="bar-num" id="num_qcurr">0.000</span>
+        </div>
+      </div>
+
+      <div class="alerts-stack" id="alerts_container"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>HIL-SERL 工程速查工作台 · 纯单文件零外部依赖（可离线双击直接打开）</span>
+    <span>配套完整文档：<code>hil-serl/docs/hil-serl-notes.md</code></span>
+  </footer>
+
+  <script>
+    (function () {
+      const moduleInfo = {
+        actor: {
+          title: "Module 01 · 执行与安全交互层（Actor / Robot & HiL Loop）",
+          body: "按固定控制节拍（如 10 Hz）读取关节/末端本体状态与多视角图像，经本地策略副本推理连续动作；通过工作空间边界裁剪、力/力矩安全阈值与人工遥操作（SpaceMouse / 手柄）仲裁器后下发底层控制器。",
+          meta: "工程铁律：一旦触发人工干预（is_intervention = True），写入 Online Buffer 的动作必须是实际执行的人工动作 a_exec，而非被覆盖的策略输出；建议短促纠偏 1~2 秒后及时交还策略收尾。"
+        },
+        buffers: {
+          title: "Module 02 · 双池经验存储层（Dual Replay Buffers）",
+          body: "将离线高质量示教隔离在 Prior Buffer，在线探索与人工纠偏轨迹持续写入 Online Buffer。Learner 每次更新执行对称采样（默认 50% Prior + 50% Online 拼接为单个 mini-batch）。",
+          meta: "工程铁律：对称采样是 RLPD 底座的核心机制，防止早期少量成功示教被大量在线失败轨迹稀释，同时为 Critic 稳定锚定高价值状态分布。"
+        },
+        reward: {
+          title: "Module 03 · 二元奖励分类器与回合边界判定",
+          body: "基于冻结/微调视觉骨干网络 + 轻量 MLP 二分类头判断任务是否达成（输出稀疏奖励 r ∈ {0, 1}），并严格按照 Gymnasium 语义输出 terminated 与 truncated 两个独立标志。",
+          meta: "工程铁律：奖励分类器的假阳性（False Positive）远比假阴性致命，容易诱发策略卡视角骗分；超时截断 truncated 绝不能当作 terminated 清零自举。"
+        },
+        learner: {
+          title: "Module 04 · 异步高 UTD 训练引擎（Learner: SAC / RLPD）",
+          body: "独立于机器人控制循环，在 GPU 上以高 UTD（4~20+）持续执行多 Critic（带 LayerNorm）更新、Actor 重参数化更新、自适应温度 α 更新与 Target 网络 Polyak 软更新，并周期性向 Actor 同步策略权重。",
+          meta: "工程铁律：监控实际吞吐 UTD 与权重同步延迟；图像任务中通常仅由 Critic 梯度更新共享视觉编码器，对 Actor 视觉特征执行 stop_gradient。"
+        }
+      };
+
+      const archDetailPanel = document.getElementById("arch_detail_panel");
+      const archNodes = Array.from(document.querySelectorAll(".arch-node"));
+
+      function selectModule(key) {
+        const info = moduleInfo[key];
+        if (!info) return;
+        archNodes.forEach((btn) => {
+          const isActive = btn.dataset.module === key;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-selected", String(isActive));
+        });
+        archDetailPanel.innerHTML =
+          `<h3>${info.title}</h3><p>${info.body}</p><div class="arch-meta">${info.meta}</div>`;
+      }
+
+      archNodes.forEach((btn) => {
+        btn.addEventListener("click", () => selectModule(btn.dataset.module));
+      });
+      selectModule("actor");
+
+      // Sandbox Logic
+      const sliderIds = ["r", "gamma", "alpha", "qnext", "logpi", "qcurr", "htarget", "utd"];
+      const modeEl = document.getElementById("done_mode");
+      const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+
+      const presets = {
+        normal: { r: 0.0, gamma: 0.99, alpha: 0.10, qnext: 4.5, logpi: -1.2, qcurr: 4.8, htarget: -4.0, utd: 10, mode: "active" },
+        terminated: { r: 1.0, gamma: 0.99, alpha: 0.10, qnext: 8.5, logpi: 1.5, qcurr: 1.2, htarget: -4.0, utd: 10, mode: "terminated" },
+        truncated: { r: 0.0, gamma: 0.99, alpha: 0.10, qnext: 6.2, logpi: -1.0, qcurr: 5.9, htarget: -4.0, utd: 10, mode: "truncated" },
+        high_utd: { r: 0.0, gamma: 0.99, alpha: 0.08, qnext: 12.5, logpi: 2.0, qcurr: 14.2, htarget: -4.0, utd: 24, mode: "active" },
+        low_entropy: { r: 0.0, gamma: 0.99, alpha: 0.03, qnext: 4.0, logpi: 6.0, qcurr: 4.1, htarget: -4.0, utd: 12, mode: "active" }
+      };
+
+      function applyPreset(name) {
+        const p = presets[name];
+        if (!p) return;
+        for (const id of sliderIds) {
+          document.getElementById(id).value = p[id];
+        }
+        modeEl.value = p.mode;
+        presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === name));
+        updateSandbox();
+      }
+
+      presetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+      });
+
+      function formatSliderVal(id, v) {
+        if (id === "utd") return String(Math.round(v));
+        if (id === "gamma") return v.toFixed(3);
+        return v.toFixed(2);
+      }
+
+      function setBar(barId, numId, val, maxScale) {
+        const pct = Math.min(100, (Math.abs(val) / maxScale) * 100);
+        const barEl = document.getElementById(barId);
+        barEl.style.width = pct.toFixed(1) + "%";
+        barEl.style.opacity = val < 0 ? "0.6" : "1";
+        document.getElementById(numId).textContent = (val >= 0 ? "+" : "") + val.toFixed(3);
+      }
+
+      function updateSandbox() {
+        const vals = {};
+        for (const id of sliderIds) {
+          const el = document.getElementById(id);
+          vals[id] = parseFloat(el.value);
+          document.getElementById("v_" + id).textContent = formatSliderVal(id, vals[id]);
+        }
+
+        const mode = modeEl.value;
+        const dTerm = mode === "terminated" ? 1 : 0;
+        const bootstrapMask = 1 - dTerm;
+
+        const discountedQ = vals.gamma * bootstrapMask * vals.qnext;
+        const entropyBonus = vals.gamma * bootstrapMask * (-vals.alpha * vals.logpi);
+        const y = vals.r + discountedQ + entropyBonus;
+
+        const tdError = vals.qcurr - y;
+        const lq = 0.5 * tdError * tdError;
+        const lpi = vals.alpha * vals.logpi - vals.qcurr;
+
+        // L_alpha = -alpha * (log pi + H_target); dL/d(log_alpha) = -alpha * (log pi + H_target)
+        const entropyGap = vals.logpi + vals.htarget; // = H_target - H_current (since H_current = -log pi)
+        const lalpha = -vals.alpha * entropyGap;
+        const hCurr = -vals.logpi;
+
+        document.getElementById("out_y").textContent = y.toFixed(4);
+        document.getElementById("out_y_sub").textContent = `TD 误差 δ = Q − y = ${(tdError >= 0 ? "+" : "")}${tdError.toFixed(4)}`;
+        document.getElementById("out_lq").textContent = lq.toFixed(4);
+        document.getElementById("out_lpi").textContent = lpi.toFixed(4);
+        document.getElementById("out_lalpha").textContent = lalpha.toFixed(4);
+
+        // Gradient step: log_alpha <- log_alpha - lr * dL/d(log_alpha) = log_alpha + lr * alpha * (log pi + H_target)
+        // If log_pi + H_target > 0 (i.e. -log_pi < -H_target, entropy too LOW relative to target? Wait: H = -log pi, target = H_bar):
+        // Check sign carefully:
+        // H(pi) = -log pi. Want H(pi) = H_bar => -log pi = H_bar => log pi + H_bar = 0.
+        // If H(pi) < H_bar (current entropy is TOO LOW): -log pi < H_bar => log pi + H_bar > 0 => -lr * (-alpha * (+)) = +lr*alpha*(+) => log_alpha INCREASES (more exploration)!
+        // If H(pi) > H_bar (current entropy is TOO HIGH): -log pi > H_bar => log pi + H_bar < 0 => log_alpha DECREASES (less randomness)!
+        let alphaDirText = "熵已匹配目标，α 基本稳定";
+        if (entropyGap > 0.05) {
+          alphaDirText = `当前熵 ${hCurr.toFixed(2)} < 目标熵 ${vals.htarget.toFixed(2)} → 梯度推动 α 增大（增强探索）`;
+        } else if (entropyGap < -0.05) {
+          alphaDirText = `当前熵 ${hCurr.toFixed(2)} > 目标熵 ${vals.htarget.toFixed(2)} → 梯度推动 α 减小（收敛利用）`;
+        }
+        document.getElementById("out_alpha_dir").textContent = alphaDirText;
+
+        // Update breakdown bars
+        const maxScale = Math.max(2, Math.abs(vals.r), Math.abs(discountedQ), Math.abs(entropyBonus), Math.abs(y), Math.abs(vals.qcurr));
+        setBar("bar_r", "num_r", vals.r, maxScale);
+        setBar("bar_q", "num_q", discountedQ, maxScale);
+        setBar("bar_ent", "num_ent", entropyBonus, maxScale);
+        setBar("bar_y", "num_y", y, maxScale);
+        setBar("bar_qcurr", "num_qcurr", vals.qcurr, maxScale);
+        document.getElementById("viz_summary").textContent =
+          `自举掩码 (1 − d) = ${bootstrapMask} ｜ 熵项 −α·log π = ${(-vals.alpha * vals.logpi).toFixed(3)}`;
+
+        // Diagnostic alerts
+        const alerts = [];
+
+        if (mode === "terminated") {
+          alerts.push({
+            level: "info",
+            text: `真正终止模式 (terminated, d = 1)：已清零后续自举项 γ·(min Q_target − α·log π)，软 TD-Target 严格等于即时奖励 y = r = ${vals.r.toFixed(2)}。`
+          });
+        } else if (mode === "truncated") {
+          alerts.push({
+            level: "good",
+            text: `超时截断模式 (truncated, d = 0)：已保留下一状态价值自举（${discountedQ.toFixed(3)} + 熵项 ${entropyBonus.toFixed(3)}），防止算法错误低估临近成功但触发 TimeLimit 的轨迹。`
+          });
+        } else {
+          alerts.push({
+            level: "info",
+            text: `活跃轨迹步 (d = 0)：当前 Soft TD-Target y = ${y.toFixed(3)}，其中熵探索贡献为 ${entropyBonus.toFixed(3)}。`
+          });
+        }
+
+        if (vals.utd >= 16) {
+          alerts.push({
+            level: "warn",
+            text: `高 UTD 提示（UTD = ${Math.round(vals.utd)} ≥ 16）：请务必开启 Critic LayerNorm、多 Critic 集成（如 N=5~10）与 50/50 双池对称采样，密切监控 Q 值是否持续虚高。`
+          });
+        }
+
+        if (Math.abs(tdError) >= 2.0) {
+          alerts.push({
+            level: "bad",
+            text: `TD 误差偏大（|δ| = ${Math.abs(tdError).toFixed(2)}，MSBE Loss = ${lq.toFixed(2)}）：若训练中持续出现，请检查奖励分类器是否存在假阳性抖动、学习率是否过高或 terminated 掩码是否写反。`
+          });
+        }
+
+        if (vals.qcurr > 10.0 && vals.r <= 1.0) {
+          alerts.push({
+            level: "warn",
+            text: `Q 值偏高预警（Q = ${vals.qcurr.toFixed(2)}）：在稀疏二元单次终止任务（每回合最多得 r = 1）中，真实 Q 应被 γ^T ≤ 1（加有限熵项）约束；Q 远高于合理尺度通常提示高估或 terminated 漏标。`
+          });
+        }
+
+        if (entropyGap > 1.5) {
+          alerts.push({
+            level: "warn",
+            text: `策略熵明显低于目标值（−log π = ${hCurr.toFixed(2)} < ℋ̄ = ${vals.htarget.toFixed(2)}）：策略可能过早坍塌为确定性动作，L_α 将自动调高温度 α（当前 ${vals.alpha.toFixed(2)}）；若持续坍塌请检查 log_std 下限与 tanh Jacobian 修正项。`
+          });
+        } else if (alerts.length === 1) {
+          alerts.push({
+            level: "good",
+            text: `当前参数组合处于健康区间（UTD = ${Math.round(vals.utd)}，|δ| = ${Math.abs(tdError).toFixed(2)}，熵偏差 = ${entropyGap.toFixed(2)}）。`
+          });
+        }
+
+        const container = document.getElementById("alerts_container");
+        container.innerHTML = alerts
+          .map((a) => `<div class="alert-item ${a.level}">${a.text}</div>`)
+          .join("");
+      }
+
+      for (const id of sliderIds) {
+        document.getElementById(id).addEventListener("input", () => {
+          presetBtns.forEach((b) => b.classList.remove("active"));
+          updateSandbox();
+        });
+      }
+      modeEl.addEventListener("change", () => {
+        presetBtns.forEach((b) => b.classList.remove("active"));
+        updateSandbox();
+      });
+
+      updateSandbox();
+    })();
+  </script>
+</body>
+</html>
