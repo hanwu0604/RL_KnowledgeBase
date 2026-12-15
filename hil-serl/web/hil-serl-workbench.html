@@ -1,257 +1,1152 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HIL-SERL 工作台 · Actor / Critic / TD-Target / Loss</title>
+  <title>HIL-SERL 架构与 Actor-Critic / TD-Target / Loss 全链路工作台</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- KaTeX CSS & JS (with graceful fallback) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" crossorigin="anonymous" onload="renderMathSafe()"></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#090d16',
+            panel: '#0f1624',
+            panelLight: '#151e30',
+            borderDark: '#222f46',
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    :root {
-      --bg: #0b1020;
-      --panel: #121a30;
-      --panel-2: #18223d;
-      --text: #e6edf7;
-      --muted: #94a3b8;
-      --border: rgba(148, 163, 184, 0.2);
-      --accent: #38bdf8;
-      --accent-2: #a78bfa;
-      --good: #34d399;
-      --warn: #fbbf24;
-      --bad: #f87171;
-    }
-    * { box-sizing: border-box; }
     body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
     }
-    header {
-      padding: 24px 28px;
-      border-bottom: 1px solid var(--border);
-      background: linear-gradient(180deg, rgba(56,189,248,0.08), transparent);
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #26354f; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b527a; }
+
+    /* SVG Flow Animations */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
     }
-    header h1 { margin: 0 0 6px; font-size: 22px; }
-    header p { margin: 0; color: var(--muted); font-size: 14px; }
-    main {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 24px 28px 48px;
-      display: grid;
-      gap: 20px;
+    @keyframes dashFlowReverse {
+      to { stroke-dashoffset: 24; }
     }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      gap: 18px;
+    .flow-forward {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.1s linear infinite;
     }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 20px;
+    .flow-grad {
+      stroke-dasharray: 5 5;
+      animation: dashFlowReverse 0.9s linear infinite;
     }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 17px;
-      color: var(--accent);
+    .svg-node {
+      cursor: pointer;
+      transition: all 0.2s ease;
     }
-    .card h3 {
-      margin: 12px 0 6px;
-      font-size: 14px;
-      color: var(--accent-2);
+    .svg-node:hover rect.node-box {
+      filter: brightness(1.18);
+      stroke-width: 2.2;
     }
-    .formula {
-      background: var(--panel-2);
-      border-left: 3px solid var(--accent);
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
-      overflow-x: auto;
-      margin: 8px 0;
+    .node-selected rect.node-box {
+      stroke: #38bdf8 !important;
+      stroke-width: 2.6 !important;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.35));
     }
-    .controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
+    .dimmed {
+      opacity: 0.22;
+      transition: opacity 0.25s ease;
     }
-    .ctrl {
-      background: var(--panel-2);
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
+    .highlighted {
+      opacity: 1;
+      transition: opacity 0.25s ease;
     }
-    .ctrl label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12.5px;
-      color: var(--muted);
-      margin-bottom: 6px;
+    /* Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
     }
-    .ctrl span.val { color: var(--text); font-weight: 600; }
-    input[type="range"] { width: 100%; accent-color: var(--accent); }
-    select {
-      width: 100%;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 8px;
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f1624;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
     }
-    .metrics {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-    }
-    .metric {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-    .metric .k { font-size: 12px; color: var(--muted); }
-    .metric .v { font-size: 18px; font-weight: 700; margin-top: 4px; color: var(--good); }
-    .alert {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 13px;
-      background: rgba(251, 191, 36, 0.12);
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      color: var(--warn);
-    }
-    ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
-    li { margin-bottom: 5px; }
-    strong { color: var(--text); }
+    .katex { font-size: 0.98em; }
   </style>
 </head>
-<body>
-  <header>
-    <h1>HIL-SERL 架构与 Actor / Critic / TD-Target / Loss 沙盒</h1>
-    <p>面向 SAC + RLPD 底座与异步 Actor–Learner 闭环的交互式数值与公式参考页</p>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 bg-slate-900 border border-sky-500/50 text-sky-200 px-4 py-2.5 rounded-xl shadow-2xl text-sm font-medium transition-all">
+    <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>
+    <span id="toast-msg">已复制到剪贴板</span>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 bg-slatebg/90 backdrop-blur-md border-b border-borderDark">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-mono font-bold text-sm shadow-inner">
+          RL
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">HIL-SERL 架构与 Actor-Critic / TD-Target / Loss 全链路工作台</h1>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">SAC + RLPD + HiL Engine</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">面向 RL 工程师的异步采样、双池对称混合、软 TD-Target 与高 UTD 梯度计算图交互解析</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="copyMarkdownNotes()" class="px-3 py-1.5 rounded-lg bg-panelLight hover:bg-slate-800 border border-borderDark text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+          <span>一键复制 Markdown 笔记</span>
+        </button>
+        <button onclick="exportHtmlSource()" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-xs font-medium text-sky-200 flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>导出完整 HTML 源码</span>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <main>
-    <section class="grid-2">
-      <div class="card">
-        <h2>Actor 网络与 Policy / Entropy Loss</h2>
-        <ul>
-          <li><strong>功能：</strong>在 Actor 进程按控制节拍输出连续动作，结合 $\tanh$ 压缩与对数概率 Jacobian 修正；遇人工接管或安全护栏时由仲裁器覆盖执行动作。</li>
-          <li><strong>重参数化更新：</strong>对采样动作 $\tilde{a}$ 回传梯度，同时自适应调整 $\log \alpha$ 逼近目标熵。</li>
-        </ul>
-        <div class="formula">L_pi(theta) = E[ alpha * log pi_theta(a_tilde | s) - min_j Q_phi_j(s, a_tilde) ]</div>
-        <div class="formula">L_alpha = E[ -alpha * (log pi_theta(a | s) + H_target) ]</div>
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- SECTION 1: Interactive Architecture & Gradient Graph -->
+    <section class="bg-panel border border-borderDark rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderDark">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <h2 class="text-sm sm:text-base font-semibold text-white">1. 全链路交互架构图：异步 Actor 闭环 × Learner 高 UTD 梯度计算图</h2>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">点击任意模块查看输入/输出张量维度、精确数学公式、梯度流向（stop_gradient / 回传路径）与工程师排障要点</p>
+        </div>
+
+        <!-- View Filter Controls -->
+        <div class="flex flex-wrap items-center gap-1.5 bg-slatebg p-1 rounded-xl border border-borderDark">
+          <button id="btn-mode-all" onclick="setGraphMode('all')" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 transition cursor-pointer">
+            完整闭环视图
+          </button>
+          <button id="btn-mode-critic" onclick="setGraphMode('critic')" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition cursor-pointer">
+            仅看 Critic &amp; TD-Target 梯度流
+          </button>
+          <button id="btn-mode-actor" onclick="setGraphMode('actor')" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition cursor-pointer">
+            仅看 Actor &amp; Entropy 梯度流
+          </button>
+        </div>
       </div>
 
-      <div class="card">
-        <h2>Critic 网络集成、软 TD-Target 与 MSBE Loss</h2>
-        <ul>
-          <li><strong>功能：</strong>采用多 Critic 集成（常配 LayerNorm）估计 Soft Q，从 Target Critic 子集 $\mathcal{S}$ 取最小并减去熵项 $\alpha \log \pi_\theta(a' \mid s')$。</li>
-          <li><strong>边界注意：</strong>严格区分 `terminated`（$d=1$，终止清零自举）与 `truncated`（超时截断，保留下一状态价值估计）。</li>
-        </ul>
-        <div class="formula">y = r + gamma * (1 - d) * ( min_{j in S} Q_target_j(s', a') - alpha * log pi_theta(a' | s') )</div>
-        <div class="formula">L_Q(phi_j) = E[ 0.5 * (Q_phi_j(s, a) - y)^2 ] ,  phi_target &lt;- (1-tau)*phi_target + tau*phi</div>
+      <!-- Legend Bar -->
+      <div class="flex flex-wrap items-center gap-4 text-[11px] text-slate-400 py-2.5 px-1">
+        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-sky-400 inline-block"></span>前向采样 / 数据流</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-amber-400 inline-block"></span>TD-Target &amp; Critic 梯度回传 ($\nabla_\phi$)</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-fuchsia-400 inline-block"></span>重参数化 &amp; Actor/$\alpha$ 梯度回传 ($\nabla_{\theta,\alpha}$)</span>
+        <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded border border-dashed border-rose-400/80 inline-flex items-center justify-center text-[9px] text-rose-300">sg</span>stop_gradient 截断</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 border-t border-dashed border-emerald-400 inline-block"></span>异步权重同步 / Polyak 软更新</span>
+      </div>
+
+      <!-- Grid: SVG Canvas (Left 8 cols) + Node Inspector (Right 4 cols) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <!-- SVG Container -->
+        <div class="xl:col-span-8 bg-slatebg border border-borderDark rounded-xl p-2 sm:p-3 overflow-x-auto">
+          <svg id="arch-svg" viewBox="0 0 960 610" class="w-full min-w-[740px] h-auto select-none">
+            <defs>
+              <marker id="arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+              </marker>
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+              <marker id="arrow-fuchsia" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#e879f9" />
+              </marker>
+              <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185" />
+              </marker>
+            </defs>
+
+            <!-- Background Partition Frames -->
+            <!-- Left Zone: Actor & HiL Loop -->
+            <rect x="12" y="12" width="320" height="586" rx="14" fill="#0d1526" stroke="#1e2d4a" stroke-width="1.5" />
+            <text x="26" y="34" fill="#38bdf8" font-size="12" font-weight="700" font-family="Inter, sans-serif">【Actor 进程】异步交互与人在环闭环 (10-50Hz)</text>
+
+            <!-- Right Zone: Learner High-UTD Computation Graph -->
+            <rect x="348" y="12" width="600" height="586" rx="14" fill="#0d1424" stroke="#283554" stroke-width="1.5" />
+            <text x="364" y="34" fill="#fbbf24" font-size="12" font-weight="700" font-family="Inter, sans-serif">【Learner 进程】高 UTD 梯度计算图 (每交互步执行 G 次更新)</text>
+
+            <!-- ==================== EDGES / CONNECTIONS ==================== -->
+            <!-- Actor Rollout to HiL -->
+            <g class="edge-group" data-group="actor-loop">
+              <path d="M 172 132 L 172 162" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrow-sky)" class="flow-forward" />
+              <text x="180" y="151" fill="#7dd3fc" font-size="10" font-family="JetBrains Mono">a_policy ~ π_θ(·|s_t)</text>
+            </g>
+
+            <!-- HiL to Env/Classifier -->
+            <g class="edge-group" data-group="actor-loop">
+              <path d="M 172 246 L 172 276" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrow-sky)" class="flow-forward" />
+              <text x="180" y="265" fill="#7dd3fc" font-size="10" font-family="JetBrains Mono">a_exec (覆盖/安全限幅)</text>
+            </g>
+
+            <!-- Classifier to Online Buffer -->
+            <g class="edge-group" data-group="actor-loop">
+              <path d="M 172 368 L 172 402" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrow-sky)" class="flow-forward" />
+              <text x="180" y="388" fill="#7dd3fc" font-size="10" font-family="JetBrains Mono">(s, a, r, s', d_term, d_trunc)</text>
+            </g>
+
+            <!-- Buffers to Batch Sampler -> Learner -->
+            <g class="edge-group" data-group="critic-flow actor-flow">
+              <path d="M 316 490 L 366 490 L 366 230 L 382 230" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrow-sky)" class="flow-forward" />
+              <path d="M 366 490 L 382 490" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrow-sky)" class="flow-forward" />
+              <text x="326" y="476" fill="#38bdf8" font-size="10" font-weight="600" font-family="JetBrains Mono">50/50 Batch</text>
+            </g>
+
+            <!-- Node A (Target Critic + Next Action) -> Node B (TD-Target) -->
+            <g class="edge-group" data-group="critic-flow">
+              <path d="M 588 102 L 628 102" stroke="#fbbf24" stroke-width="2.2" fill="none" marker-end="url(#arrow-amber)" class="flow-forward" />
+              <text x="592" y="92" fill="#fcd34d" font-size="9.5" font-family="JetBrains Mono">min Q_target - α log π'</text>
+            </g>
+
+            <!-- Node B (TD-Target) -> Node C (Critic Loss) with STOP_GRADIENT -->
+            <g class="edge-group" data-group="critic-flow">
+              <path d="M 785 152 L 785 194" stroke="#fb7185" stroke-width="2.2" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow-rose)" />
+              <rect x="738" y="162" width="94" height="18" rx="4" fill="#4c0519" stroke="#fb7185" stroke-width="1" />
+              <text x="785" y="174" text-anchor="middle" fill="#fda4af" font-size="9.5" font-weight="700" font-family="JetBrains Mono">stop_gradient(y)</text>
+            </g>
+
+            <!-- Critic Ensemble -> Critic Loss -->
+            <g class="edge-group" data-group="critic-flow">
+              <path d="M 588 238 L 628 238" stroke="#fbbf24" stroke-width="2.2" fill="none" marker-end="url(#arrow-amber)" class="flow-forward" />
+              <text x="593" y="229" fill="#fcd34d" font-size="10" font-family="JetBrains Mono">Q_φj(s, a)</text>
+              <!-- Backward grad arrow -->
+              <path d="M 628 254 L 588 254" stroke="#fbbf24" stroke-width="1.8" fill="none" marker-end="url(#arrow-amber)" class="flow-grad" />
+              <text x="593" y="268" fill="#fbbf24" font-size="9.5" font-family="JetBrains Mono">∇_φj L_Q</text>
+            </g>
+
+            <!-- Critic Ensemble -> Polyak Soft Update -> Target Critic -->
+            <g class="edge-group" data-group="critic-flow">
+              <path d="M 485 190 L 485 152" stroke="#34d399" stroke-width="1.8" stroke-dasharray="4 4" fill="none" marker-end="url(#arrow-emerald)" />
+              <text x="492" y="175" fill="#6ee7b7" font-size="9.5" font-family="JetBrains Mono">Polyak τ (θ̄ ← (1-τ)θ̄ + τφ)</text>
+            </g>
+
+            <!-- Critic Ensemble (evaluated at s, ã) -> Actor Loss (Frozen φ) -->
+            <g class="edge-group" data-group="actor-flow">
+              <path d="M 530 294 L 530 370 L 628 370" stroke="#e879f9" stroke-width="2" fill="none" marker-end="url(#arrow-fuchsia)" class="flow-forward" />
+              <rect x="536" y="324" width="84" height="17" rx="4" fill="#2e1065" stroke="#c084fc" stroke-width="1" />
+              <text x="578" y="336" text-anchor="middle" fill="#e9d5ff" font-size="9" font-family="JetBrains Mono">Q_φ(s, ã) 冻结φ</text>
+            </g>
+
+            <!-- Actor Network -> Actor Loss (Reparameterized ã) -->
+            <g class="edge-group" data-group="actor-flow">
+              <path d="M 588 412 L 628 412" stroke="#e879f9" stroke-width="2.2" fill="none" marker-end="url(#arrow-fuchsia)" class="flow-forward" />
+              <text x="591" y="403" fill="#f0abfc" font-size="9.5" font-family="JetBrains Mono">ã, log π_θ(ã|s)</text>
+              <!-- Grad back to Actor -->
+              <path d="M 628 428 L 588 428" stroke="#e879f9" stroke-width="1.8" fill="none" marker-end="url(#arrow-fuchsia)" class="flow-grad" />
+              <text x="591" y="442" fill="#e879f9" font-size="9.5" font-family="JetBrains Mono">∇_θ L_π (重参数化)</text>
+            </g>
+
+            <!-- Actor Network -> Alpha Loss -->
+            <g class="edge-group" data-group="actor-flow">
+              <path d="M 530 462 L 530 524 L 628 524" stroke="#e879f9" stroke-width="1.8" fill="none" marker-end="url(#arrow-fuchsia)" class="flow-forward" />
+              <text x="536" y="515" fill="#f0abfc" font-size="9.5" font-family="JetBrains Mono">sg(log π_θ) + H̄</text>
+            </g>
+
+            <!-- Alpha Loss -> Actor Loss & TD-Target (α value) -->
+            <g class="edge-group" data-group="actor-flow critic-flow">
+              <path d="M 785 486 L 785 452" stroke="#34d399" stroke-width="1.6" stroke-dasharray="3 3" fill="none" marker-end="url(#arrow-emerald)" />
+              <text x="793" y="473" fill="#6ee7b7" font-size="9.5" font-family="JetBrains Mono">α = exp(log α)</text>
+            </g>
+
+            <!-- Async Weight Sync: Learner Actor -> Actor Rollout -->
+            <g class="edge-group" data-group="actor-loop actor-flow">
+              <path d="M 386 430 L 340 430 L 340 92 L 316 92" stroke="#34d399" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow-emerald)" />
+              <rect x="275" y="250" width="96" height="20" rx="5" fill="#064e3b" stroke="#34d399" stroke-width="1" />
+              <text x="323" y="263" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="600" font-family="Inter">异步权重同步 θ</text>
+            </g>
+
+            <!-- ==================== NODES ==================== -->
+            <!-- L1: Actor Rollout Policy -->
+            <g class="svg-node node-selected" id="node-actor-rollout" data-node="actor-rollout" data-groups="actor-loop" onclick="selectNode('actor-rollout')">
+              <rect class="node-box" x="28" y="52" width="288" height="80" rx="10" fill="#132238" stroke="#38bdf8" stroke-width="1.8" />
+              <text x="42" y="74" fill="#38bdf8" font-size="11.5" font-weight="700">Actor 策略网络 π_θ(a_t | s_t) [推理端]</text>
+              <text x="42" y="92" fill="#cbd5e1" font-size="10">输入: 视觉 ROI 编码 + 本体状态/力反馈</text>
+              <text x="42" y="108" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono">输出: a = tanh(μ_θ + σ_θ⊙ε) ∈ [-1, 1]^d</text>
+              <text x="42" y="123" fill="#7dd3fc" font-size="9.5" font-family="JetBrains Mono">含 tanh 对数概率 Jacobian 修正</text>
+            </g>
+
+            <!-- L2: HiL Intervention & Safety Filter -->
+            <g class="svg-node" id="node-hil" data-node="hil" data-groups="actor-loop" onclick="selectNode('hil')">
+              <rect class="node-box" x="28" y="162" width="288" height="84" rx="10" fill="#1a1f36" stroke="#818cf8" stroke-width="1.6" />
+              <text x="42" y="184" fill="#a5b4fc" font-size="11.5" font-weight="700">人在环干预与安全仲裁器 (HiL Filter)</text>
+              <text x="42" y="202" fill="#cbd5e1" font-size="10">遥操作/手柄接管覆盖策略动作，防止卡死与碰撞</text>
+              <text x="42" y="218" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono">a_exec = is_hil ? a_human : clip(a_policy)</text>
+              <text x="42" y="233" fill="#c7d2fe" font-size="9.5">记录干预标志 (干预率随收敛逐步下降)</text>
+            </g>
+
+            <!-- L3: Reward Classifier & Episode Boundary -->
+            <g class="svg-node" id="node-classifier" data-node="classifier" data-groups="actor-loop" onclick="selectNode('classifier')">
+              <rect class="node-box" x="28" y="276" width="288" height="92" rx="10" fill="#162336" stroke="#2dd4bf" stroke-width="1.6" />
+              <text x="42" y="298" fill="#5eead4" font-size="11.5" font-weight="700">二元奖励分类器 &amp; 回合边界判定</text>
+              <text x="42" y="316" fill="#cbd5e1" font-size="10">视觉/状态二元分类器输出稀疏奖励 r_t ∈ {0, 1}</text>
+              <text x="42" y="333" fill="#fda4af" font-size="9.5" font-family="JetBrains Mono">terminated (d=1): 真实成功/失败 → 掩码 0</text>
+              <text x="42" y="349" fill="#fde047" font-size="9.5" font-family="JetBrains Mono">truncated  (d=0): 超时截断 → 保留自举</text>
+            </g>
+
+            <!-- L4: Dual Replay Buffers -->
+            <g class="svg-node" id="node-buffers" data-node="buffers" data-groups="actor-loop critic-flow actor-flow" onclick="selectNode('buffers')">
+              <rect class="node-box" x="28" y="402" width="288" height="178" rx="10" fill="#111b2e" stroke="#38bdf8" stroke-width="1.6" />
+              <text x="42" y="424" fill="#38bdf8" font-size="11.5" font-weight="700">双池隔离与对称采样 (RLPD 核心)</text>
+              <!-- Prior sub-box -->
+              <rect x="42" y="435" width="260" height="54" rx="7" fill="#0c2438" stroke="#0284c7" stroke-width="1.2" />
+              <text x="52" y="454" fill="#7dd3fc" font-size="10.5" font-weight="600">Prior Buffer (离线示教先验池 · 50%)</text>
+              <text x="52" y="472" fill="#94a3b8" font-size="9.5">独立存储高质量示教，防在线步数增加被稀释</text>
+              <!-- Online sub-box -->
+              <rect x="42" y="498" width="260" height="54" rx="7" fill="#0f293a" stroke="#0d9488" stroke-width="1.2" />
+              <text x="52" y="517" fill="#5eead4" font-size="10.5" font-weight="600">Online Buffer (在线交互 + HiL 纠偏 · 50%)</text>
+              <text x="52" y="535" fill="#94a3b8" font-size="9.5">自主 Rollout 与人工纠偏转移共同入池</text>
+              <text x="42" y="569" fill="#38bdf8" font-size="9.5" font-family="JetBrains Mono">每次 UTD 迭代重采新 Batch: B_mix (50/50)</text>
+            </g>
+
+            <!-- R-Node A: Target Critic Ensemble -->
+            <g class="svg-node" id="node-target-critic" data-node="target-critic" data-groups="critic-flow" onclick="selectNode('target-critic')">
+              <rect class="node-box" x="386" y="52" width="202" height="100" rx="10" fill="#1d1b2e" stroke="#fbbf24" stroke-width="1.6" />
+              <text x="398" y="73" fill="#fcd34d" font-size="11" font-weight="700">节点 A: Target Critic 集成</text>
+              <text x="398" y="90" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono">{Q_φ̄₁, ..., Q_φ̄₁₀} (N=10)</text>
+              <text x="398" y="106" fill="#cbd5e1" font-size="9.5">随机抽子集 S (|S|=M=2) 取 min</text>
+              <text x="398" y="122" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono">配合 a' ~ π_θ(·|s') 评估未来</text>
+              <text x="398" y="139" fill="#6ee7b7" font-size="9">抑制高 UTD 自举过估计</text>
+            </g>
+
+            <!-- R-Node B: Soft TD-Target -->
+            <g class="svg-node" id="node-td-target" data-node="td-target" data-groups="critic-flow" onclick="selectNode('td-target')">
+              <rect class="node-box" x="628" y="52" width="304" height="100" rx="10" fill="#271924" stroke="#fb7185" stroke-width="1.8" />
+              <text x="640" y="73" fill="#fda4af" font-size="11" font-weight="700">节点 B: 软 TD-Target 计算模块</text>
+              <text x="640" y="92" fill="#fff" font-size="10" font-family="JetBrains Mono">y = r + γ(1-d_term)[min Q_φ̄ - α log π']</text>
+              <text x="640" y="110" fill="#fecdd3" font-size="9.5">• 减 α log π': 维持 Soft Bellman 自洽性</text>
+              <text x="640" y="125" fill="#fecdd3" font-size="9.5">• (1-d_term): 仅真实终止清零，超时仍自举</text>
+              <text x="640" y="140" fill="#fb7185" font-size="9.5" font-weight="600">• 输出前施加 stop_gradient 截断目标梯度</text>
+            </g>
+
+            <!-- R-Node C1: Critic Ensemble Networks -->
+            <g class="svg-node" id="node-critic-net" data-node="critic-net" data-groups="critic-flow actor-flow" onclick="selectNode('critic-net')">
+              <rect class="node-box" x="386" y="190" width="202" height="104" rx="10" fill="#231c18" stroke="#f59e0b" stroke-width="1.8" />
+              <text x="398" y="211" fill="#fbbf24" font-size="11" font-weight="700">节点 C1: Critic 网络集成</text>
+              <text x="398" y="228" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono">Q_φj(s, a), j = 1...10</text>
+              <text x="398" y="245" fill="#fde68a" font-size="9.5" font-weight="600">架构关键: 隐藏层加 LayerNorm</text>
+              <text x="398" y="261" fill="#cbd5e1" font-size="9.5">稳定高 UTD 激活尺度，防 Q 发散</text>
+              <text x="398" y="279" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">输入: [s_enc, a] → 标量 Soft Q</text>
+            </g>
+
+            <!-- R-Node C2: Critic Loss (MSBE) -->
+            <g class="svg-node" id="node-critic-loss" data-node="critic-loss" data-groups="critic-flow" onclick="selectNode('critic-loss')">
+              <rect class="node-box" x="628" y="194" width="304" height="96" rx="10" fill="#291d16" stroke="#fbbf24" stroke-width="1.8" />
+              <text x="640" y="215" fill="#fbbf24" font-size="11" font-weight="700">节点 C2: Critic Loss (MSBE 均方误差)</text>
+              <text x="640" y="235" fill="#ffffff" font-size="10" font-family="JetBrains Mono">L_Q(φ_j) = ½ E[(Q_φj(s,a) - sg(y))²]</text>
+              <text x="640" y="253" fill="#fde68a" font-size="9.5">• 独立更新全部 N=10 个 Critic 参数 φ_j</text>
+              <text x="640" y="270" fill="#cbd5e1" font-size="9.5">• 监控指标: Q 均值/方差平稳，无陡峭尖峰</text>
+            </g>
+
+            <!-- R-Node D1: Actor Network (Learner) -->
+            <g class="svg-node" id="node-actor-net" data-node="actor-net" data-groups="actor-flow" onclick="selectNode('actor-net')">
+              <rect class="node-box" x="386" y="362" width="202" height="100" rx="10" fill="#241630" stroke="#e879f9" stroke-width="1.8" />
+              <text x="398" y="383" fill="#f0abfc" font-size="11" font-weight="700">节点 D1: Actor 策略网络 π_θ</text>
+              <text x="398" y="400" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono">ã = tanh(μ_θ(s) + σ_θ(s)⊙ε)</text>
+              <text x="398" y="417" fill="#f5d0fe" font-size="9.5">重参数化采样使梯度穿透 ã 回传 θ</text>
+              <text x="398" y="434" fill="#cbd5e1" font-size="9.5" font-family="JetBrains Mono">log π_θ = log μ(u|s) - Σlog(1-ã²)</text>
+              <text x="398" y="450" fill="#94a3b8" font-size="9">共享/独立视觉编码器特征</text>
+            </g>
+
+            <!-- R-Node D2: Actor Loss -->
+            <g class="svg-node" id="node-actor-loss" data-node="actor-loss" data-groups="actor-flow" onclick="selectNode('actor-loss')">
+              <rect class="node-box" x="628" y="352" width="304" height="100" rx="10" fill="#2b1636" stroke="#e879f9" stroke-width="1.8" />
+              <text x="640" y="373" fill="#f0abfc" font-size="11" font-weight="700">节点 D2: Actor Policy Loss</text>
+              <text x="640" y="393" fill="#ffffff" font-size="10" font-family="JetBrains Mono">L_π(θ) = E[α log π_θ(ã|s) - Q̄_φ(s,ã)]</text>
+              <text x="640" y="411" fill="#f5d0fe" font-size="9.5">• 最大化 Soft Q + α·Entropy (最小化负目标)</text>
+              <text x="640" y="427" fill="#cbd5e1" font-size="9.5">• Q̄_φ 为集成均值或 min；计算时冻结 Critic φ</text>
+              <text x="640" y="442" fill="#e879f9" font-size="9">• 梯度路径: L_π → ã &amp; log π_θ → θ</text>
+            </g>
+
+            <!-- R-Node E: Entropy Temperature Loss -->
+            <g class="svg-node" id="node-alpha-loss" data-node="alpha-loss" data-groups="actor-flow" onclick="selectNode('alpha-loss')">
+              <rect class="node-box" x="628" y="486" width="304" height="94" rx="10" fill="#132629" stroke="#2dd4bf" stroke-width="1.6" />
+              <text x="640" y="507" fill="#5eead4" font-size="11" font-weight="700">节点 E: 自适应温度参数 &amp; Alpha Loss</text>
+              <text x="640" y="527" fill="#ffffff" font-size="10" font-family="JetBrains Mono">L_α = E[-log α · (sg(log π_θ(ã|s)) + H̄)]</text>
+              <text x="640" y="545" fill="#99f6e4" font-size="9.5">• 目标熵常设 H̄ = -dim(A) (例如 -7)</text>
+              <text x="640" y="562" fill="#cbd5e1" font-size="9.5">• 熵过低(-log π &lt; -H̄) → 增大 α 鼓励探索</text>
+            </g>
+
+          </svg>
+        </div>
+
+        <!-- Node Details Inspector (Right 4 cols) -->
+        <div class="xl:col-span-4 bg-slatebg border border-borderDark rounded-xl p-4 flex flex-col justify-between min-h-[420px]">
+          <div id="inspector-content" class="space-y-3.5">
+            <!-- Dynamically populated by JS -->
+          </div>
+          <div class="pt-3 mt-4 border-t border-borderDark flex items-center justify-between text-[11px] text-slate-400">
+            <span>提示：点击左侧 SVG 任意方框切换检视</span>
+            <span id="inspector-tag" class="font-mono text-sky-400">node: actor-rollout</span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>软 TD-Target 与 Loss 实时沙盒</h2>
-      <div class="controls">
-        <div class="ctrl">
-          <label>奖励 r <span class="val" id="v_r">0.00</span></label>
-          <input id="r" type="range" min="0" max="1" step="0.05" value="0.00" />
+    <!-- SECTION 2: Interactive TD-Target & Loss Numerical Sandbox -->
+    <section class="bg-panel border border-borderDark rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderDark">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <h2 class="text-sm sm:text-base font-semibold text-white">2. TD-Target 与三大 Loss 实时数值沙盒模拟器</h2>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">调节单步转移样本参数与网络输出，实时观察软 TD-Target 分项拆解、$\mathcal{L}_Q$ / $\mathcal{L}_\pi$ / $\mathcal{L}_\alpha$ 梯度方向及高 UTD 风险预警</p>
         </div>
-        <div class="ctrl">
-          <label>折扣因子 gamma <span class="val" id="v_gamma">0.99</span></label>
-          <input id="gamma" type="range" min="0.90" max="0.999" step="0.001" value="0.99" />
-        </div>
-        <div class="ctrl">
-          <label>温度 alpha <span class="val" id="v_alpha">0.10</span></label>
-          <input id="alpha" type="range" min="0.01" max="0.50" step="0.01" value="0.10" />
-        </div>
-        <div class="ctrl">
-          <label>min Q_target(s', a') <span class="val" id="v_qnext">4.50</span></label>
-          <input id="qnext" type="range" min="-2" max="15" step="0.1" value="4.50" />
-        </div>
-        <div class="ctrl">
-          <label>log pi(a' | s') <span class="val" id="v_logpi">-1.20</span></label>
-          <input id="logpi" type="range" min="-5" max="1" step="0.05" value="-1.20" />
-        </div>
-        <div class="ctrl">
-          <label>当前 Q_phi(s, a) <span class="val" id="v_qcurr">4.80</span></label>
-          <input id="qcurr" type="range" min="-2" max="15" step="0.1" value="4.80" />
-        </div>
-        <div class="ctrl">
-          <label>UTD 倍率 <span class="val" id="v_utd">10</span></label>
-          <input id="utd" type="range" min="1" max="32" step="1" value="10" />
-        </div>
-        <div class="ctrl">
-          <label>回合结束类型</label>
-          <select id="done_mode">
-            <option value="active">未结束 (d = 0)</option>
-            <option value="terminated">真正终止 terminated (d = 1)</option>
-            <option value="truncated">超时截断 truncated (保留自举)</option>
-          </select>
+        <div class="flex items-center gap-2">
+          <button onclick="applyPreset('success')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs transition cursor-pointer">预设：临界成功帧 (r=1)</button>
+          <button onclick="applyPreset('timeout')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs transition cursor-pointer">预设：超时截断 (truncated)</button>
+          <button onclick="applyPreset('overfit')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs transition cursor-pointer">预设：高 UTD 虚高风险</button>
         </div>
       </div>
 
-      <div class="metrics">
-        <div class="metric">
-          <div class="k">软 TD-Target (y)</div>
-          <div class="v" id="out_y">-</div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mt-4">
+        <!-- Sliders Column (7 cols) -->
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- Reward r -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1.5">
+              <span class="text-slate-300 font-medium">分类器即时奖励 $r$</span>
+              <span id="val-r" class="font-mono text-sky-400 font-semibold">0.00</span>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="setReward(0)" id="r-btn-0" class="flex-1 py-1 rounded-lg text-xs font-mono bg-sky-500/25 text-sky-200 border border-sky-500/40 cursor-pointer">r = 0 (未完成)</button>
+              <button onclick="setReward(1)" id="r-btn-1" class="flex-1 py-1 rounded-lg text-xs font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer">r = 1 (成功)</button>
+            </div>
+          </div>
+
+          <!-- Episode Boundary -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1.5">
+              <span class="text-slate-300 font-medium">回合边界类型</span>
+              <span id="val-boundary" class="font-mono text-amber-400 font-semibold">running (d=0)</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1">
+              <button onclick="setBoundary('running')" id="b-running" class="py-1 rounded-lg text-[11px] font-mono bg-sky-500/25 text-sky-200 border border-sky-500/40 cursor-pointer">正常步</button>
+              <button onclick="setBoundary('terminated')" id="b-terminated" class="py-1 rounded-lg text-[11px] font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer">terminated</button>
+              <button onclick="setBoundary('truncated')" id="b-truncated" class="py-1 rounded-lg text-[11px] font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer">truncated</button>
+            </div>
+          </div>
+
+          <!-- Gamma -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">折扣因子 $\gamma$</span>
+              <span id="val-gamma" class="font-mono text-sky-400">0.99</span>
+            </div>
+            <input id="inp-gamma" type="range" min="0.80" max="0.999" step="0.005" value="0.99" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- Alpha -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">温度系数 $\alpha = \exp(\log \alpha)$</span>
+              <span id="val-alpha" class="font-mono text-teal-400">0.15</span>
+            </div>
+            <input id="inp-alpha" type="range" min="0.01" max="1.00" step="0.01" value="0.15" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- min Q_target(s', a') -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Target 子集最小 $\min_{j\in\mathcal{S}} Q_{\bar{\phi}_j}(s',a')$</span>
+              <span id="val-qtarget" class="font-mono text-amber-400">6.40</span>
+            </div>
+            <input id="inp-qtarget" type="range" min="-2.0" max="25.0" step="0.2" value="6.4" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- log pi(a'|s') -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">动作对数概率 $\log \pi_\theta(a'\mid s')$</span>
+              <span id="val-logpi" class="font-mono text-fuchsia-400">-4.20</span>
+            </div>
+            <input id="inp-logpi" type="range" min="-15.0" max="2.0" step="0.2" value="-4.2" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- Current Q_phi(s, a) -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Critic 当前预测 $Q_{\phi_j}(s, a)$</span>
+              <span id="val-qcurr" class="font-mono text-amber-300">5.80</span>
+            </div>
+            <input id="inp-qcurr" type="range" min="-2.0" max="25.0" step="0.2" value="5.8" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- Current Q_phi(s, a_tilde) -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">重参数化评估 $\bar{Q}_\phi(s, \tilde{a})$</span>
+              <span id="val-qactor" class="font-mono text-fuchsia-300">6.10</span>
+            </div>
+            <input id="inp-qactor" type="range" min="-2.0" max="25.0" step="0.2" value="6.1" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- Target Entropy H_bar -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">目标熵 $\bar{\mathcal{H}}$ (如 $-\dim(\mathcal{A})$)</span>
+              <span id="val-hbar" class="font-mono text-teal-300">-7.00</span>
+            </div>
+            <input id="inp-hbar" type="range" min="-14.0" max="-1.0" step="0.5" value="-7.0" class="w-full" oninput="updateSim()" />
+          </div>
+
+          <!-- UTD & LayerNorm toggle -->
+          <div class="bg-slatebg border border-borderDark rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">UTD 更新倍率 $G$</span>
+              <span id="val-utd" class="font-mono text-sky-400">20x</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="inp-utd" type="range" min="1" max="64" step="1" value="20" class="flex-1" oninput="updateSim()" />
+              <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer shrink-0">
+                <input id="chk-ln" type="checkbox" checked onchange="updateSim()" class="accent-sky-400 rounded" />
+                <span>LayerNorm</span>
+              </label>
+            </div>
+          </div>
         </div>
-        <div class="metric">
-          <div class="k">Critic MSBE Loss (L_Q)</div>
-          <div class="v" id="out_lq">-</div>
-        </div>
-        <div class="metric">
-          <div class="k">Actor 代理项 (alpha*logpi - Q)</div>
-          <div class="v" id="out_lpi">-</div>
+
+        <!-- Output Dashboard Column (5 cols) -->
+        <div class="lg:col-span-5 bg-slatebg border border-borderDark rounded-xl p-4 flex flex-col justify-between space-y-3.5">
+          <!-- TD-Target Breakdown -->
+          <div class="bg-panelLight/80 border border-rose-500/30 rounded-xl p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-rose-300">软 TD-Target ($y$) 分项拆解</span>
+              <span id="out-td-total" class="text-lg font-mono font-bold text-white">6.960</span>
+            </div>
+            <div class="mt-2.5 space-y-1.5 text-xs font-mono">
+              <div class="flex justify-between text-slate-300">
+                <span>1) 即时奖励项 $r$:</span>
+                <span id="out-td-r" class="text-sky-300">+0.000</span>
+              </div>
+              <div class="flex justify-between text-slate-300">
+                <span>2) 折扣未来 Q $\gamma(1-d)\min Q_{\bar{\phi}}$:</span>
+                <span id="out-td-q" class="text-amber-300">+6.336</span>
+              </div>
+              <div class="flex justify-between text-slate-300">
+                <span>3) 熵奖励项 $-\gamma(1-d)\alpha\log\pi'$:</span>
+                <span id="out-td-ent" class="text-teal-300">+0.624</span>
+              </div>
+            </div>
+            <p id="out-boundary-note" class="mt-2 text-[11px] text-slate-400 leading-relaxed"></p>
+          </div>
+
+          <!-- Three Losses Cards -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-panelLight/80 border border-amber-500/30 rounded-xl p-2.5">
+              <div class="text-[11px] text-amber-300 font-medium">Critic Loss $\mathcal{L}_Q$</div>
+              <div id="out-loss-q" class="text-base font-mono font-bold text-white mt-1">0.673</div>
+              <div id="out-grad-q" class="text-[10px] text-amber-200/80 mt-1">推高 Q 估值</div>
+            </div>
+            <div class="bg-panelLight/80 border border-fuchsia-500/30 rounded-xl p-2.5">
+              <div class="text-[11px] text-fuchsia-300 font-medium">Actor Loss $\mathcal{L}_\pi$</div>
+              <div id="out-loss-pi" class="text-base font-mono font-bold text-white mt-1">-6.730</div>
+              <div class="text-[10px] text-fuchsia-200/80 mt-1">最大化 Q + αH</div>
+            </div>
+            <div class="bg-panelLight/80 border border-teal-500/30 rounded-xl p-2.5">
+              <div class="text-[11px] text-teal-300 font-medium">Alpha Loss $\mathcal{L}_\alpha$</div>
+              <div id="out-loss-alpha" class="text-base font-mono font-bold text-white mt-1">5.312</div>
+              <div id="out-grad-alpha" class="text-[10px] text-teal-200/80 mt-1">降低 α (已达目标熵)</div>
+            </div>
+          </div>
+
+          <!-- Diagnostic Alert Banner -->
+          <div id="out-alert-box" class="rounded-xl p-3 border text-xs leading-relaxed bg-emerald-950/40 border-emerald-500/40 text-emerald-200">
+            <!-- Populated by JS -->
+          </div>
         </div>
       </div>
-      <div class="alert" id="out_tip">-</div>
     </section>
+
+    <!-- SECTION 3: Engineer Comparison Table & Troubleshooting Diagnostics -->
+    <section class="bg-panel border border-borderDark rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderDark">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-fuchsia-400"></span>
+          <h2 class="text-sm sm:text-base font-semibold text-white">3. RL 工程师核心对照表与实战排障诊断卡</h2>
+        </div>
+        <div class="flex gap-1.5 bg-slatebg p-1 rounded-xl border border-borderDark">
+          <button id="tab-networks" onclick="switchTab('networks')" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 transition cursor-pointer">
+            三大网络结构与梯度流对照
+          </button>
+          <button id="tab-diagnostics" onclick="switchTab('diagnostics')" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition cursor-pointer">
+            四大监控指标排障指南
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Networks Table -->
+      <div id="pane-networks" class="mt-4 overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-borderDark text-slate-300 bg-slatebg/70">
+              <th class="py-2.5 px-3 font-semibold">网络 / 模块</th>
+              <th class="py-2.5 px-3 font-semibold">输入与输出维度</th>
+              <th class="py-2.5 px-3 font-semibold">关键结构特征</th>
+              <th class="py-2.5 px-3 font-semibold">优化目标与更新方式</th>
+              <th class="py-2.5 px-3 font-semibold">梯度流向与常见 Bug</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-borderDark/70 text-slate-300">
+            <tr class="hover:bg-panelLight/40">
+              <td class="py-3 px-3 font-semibold text-fuchsia-300 whitespace-nowrap">Actor 策略网络<br/><span class="font-mono text-[11px] text-slate-400">$\pi_\theta(a \mid s)$</span></td>
+              <td class="py-3 px-3 font-mono text-[11px]">In: 视觉 ROI + 本体状态<br/>Out: $\mu_\theta, \log\sigma_\theta \in \mathbb{R}^d$<br/>采样: $a = \tanh(u) \in [-1,1]^d$</td>
+              <td class="py-3 px-3">双头高斯输出 + $\tanh$ 压缩；对数概率必须减 Jacobian 项 $\sum \log(1-\tanh^2(u_i))$</td>
+              <td class="py-3 px-3">最小化 $\mathcal{L}_\pi(\theta) = \mathbb{E}[\alpha\log\pi_\theta(\tilde{a}\mid s) - \bar{Q}_\phi(s,\tilde{a})]$；Adam 梯度下降 + 异步权重推送至 Actor 进程</td>
+              <td class="py-3 px-3"><span class="text-emerald-400 font-mono">回传 $\nabla_\theta$</span>（经重参数化 $\tilde{a}$ 穿透 Critic）；<br/><span class="text-rose-300">坑：</span>漏加 tanh Jacobian 修正导致熵和 $\alpha$ 严重算错</td>
+            </tr>
+            <tr class="hover:bg-panelLight/40">
+              <td class="py-3 px-3 font-semibold text-amber-300 whitespace-nowrap">Critic 网络集成<br/><span class="font-mono text-[11px] text-slate-400">$\{Q_{\phi_j}(s,a)\}_{j=1}^{10}$</span></td>
+              <td class="py-3 px-3 font-mono text-[11px]">In: $[s_{\text{enc}}, a] \in \mathbb{R}^{D+d}$<br/>Out: $N=10$ 个标量 Soft Q 值</td>
+              <td class="py-3 px-3">RLPD 核心改造：多网络集成（常见 $N=10$）+ 隐藏层 <strong class="text-amber-200">LayerNorm</strong> 抑制高 UTD 激活发散</td>
+              <td class="py-3 px-3">最小化均方 Bellman 误差 $\mathcal{L}_Q(\phi_j) = \frac{1}{2}\mathbb{E}[(Q_{\phi_j}(s,a) - \text{sg}(y))^2]$；每步交互更新 $G$ 次（高 UTD）</td>
+              <td class="py-3 px-3"><span class="text-emerald-400 font-mono">回传 $\nabla_{\phi_j}$</span>（更新 $\mathcal{L}_Q$ 时）；算 $\mathcal{L}_\pi$ 时冻结 $\phi_j$；<br/><span class="text-rose-300">坑：</span>不加 LayerNorm 在 UTD&gt;10 时极易 Q 爆炸</td>
+            </tr>
+            <tr class="hover:bg-panelLight/40">
+              <td class="py-3 px-3 font-semibold text-yellow-300 whitespace-nowrap">Target Critic 集成<br/><span class="font-mono text-[11px] text-slate-400">$\{Q_{\bar{\phi}_j}(s',a')\}_{j=1}^{10}$</span></td>
+              <td class="py-3 px-3 font-mono text-[11px]">In: $[s'_{\text{enc}}, a'] \in \mathbb{R}^{D+d}$<br/>Out: 子集 $\mathcal{S}$ ($M=2$) 最小值</td>
+              <td class="py-3 px-3">结构与在线 Critic 完全镜像；算 TD-Target 时随机抽 $M$ 个取 $\min$ 消除正向自举偏差</td>
+              <td class="py-3 px-3"><strong class="text-rose-300">无反向传播</strong>；每次梯度步后按 Polyak 平均软更新：$\bar{\phi}_j \leftarrow (1-\tau)\bar{\phi}_j + \tau\phi_j$（$\tau \approx 0.005$）</td>
+              <td class="py-3 px-3"><span class="text-rose-400 font-mono">stop_gradient</span>（目标值 $y$ 完全截断梯度）；<br/><span class="text-rose-300">坑：</span>误把 <code>truncated</code> 设为 <code>d=1</code> 会截断超时自举</td>
+            </tr>
+            <tr class="hover:bg-panelLight/40">
+              <td class="py-3 px-3 font-semibold text-teal-300 whitespace-nowrap">温度参数 $\alpha$<br/><span class="font-mono text-[11px] text-slate-400">$\alpha = \exp(\log\alpha)$</span></td>
+              <td class="py-3 px-3 font-mono text-[11px]">参数化: 可学习标量 $\log\alpha$<br/>目标熵: $\bar{\mathcal{H}} = -\dim(\mathcal{A})$</td>
+              <td class="py-3 px-3">通过指数映射保证 $\alpha &gt; 0$，同时参与 TD-Target（Soft Q 定义）与 Actor 探索正则</td>
+              <td class="py-3 px-3">最小化 $\mathcal{L}_\alpha = \mathbb{E}[-\log\alpha \cdot (\text{sg}(\log\pi_\theta(\tilde{a}\mid s)) + \bar{\mathcal{H}})]$</td>
+              <td class="py-3 px-3"><span class="text-emerald-400 font-mono">仅更新 $\log\alpha$</span>（需对 $\log\pi_\theta$ 做 detach）；<br/><span class="text-rose-300">坑：</span>初始 $\alpha$ 过大导致早期动作抖动无法人工纠偏</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Tab 2: Diagnostics Cards -->
+      <div id="pane-diagnostics" class="mt-4 hidden grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div class="bg-slatebg border border-borderDark rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold text-sky-300">1. 成功率 vs 人工干预率（剪刀差曲线）</h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">核心收敛指标</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>健康状态：</strong>前期适度纠偏把策略拉出死角；随训练推进，<strong>干预率单调下降</strong>，同时无干预/少干预成功率上升。<br/>
+            <strong class="text-rose-300">异常排查：</strong>若干预率居高不下，常见原因是① 操作员“全程代打”接管过长，策略缺乏自主收尾样本；② 复位起点与示教初始位姿不一致。
+          </p>
+        </div>
+
+        <div class="bg-slatebg border border-borderDark rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold text-amber-300">2. Q 值曲线与 TD Error 稳定性</h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">高 UTD 生命线</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>健康状态：</strong>Q 均值平滑上升并收敛至真实折扣回报量级（例如 $\gamma=0.99$ 且成功奖励为 1 时上限受控），TD Error 维持低位平稳。<br/>
+            <strong class="text-rose-300">异常排查：</strong>若 Q 值陡峭飙升伴随动作高频抽搐，优先检查 Critic 是否缺失 LayerNorm、双池对称采样比例是否失衡，或分类器误报正奖励。
+          </p>
+        </div>
+
+        <div class="bg-slatebg border border-borderDark rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold text-fuchsia-300">3. 策略熵 $-\mathbb{E}[\log\pi]$ 与温度 $\alpha$</h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300">探索-利用平衡</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>健康状态：</strong>$\alpha$ 随训练推进自动调节，使策略熵逐步逼近目标熵 $\bar{\mathcal{H}}$，既保留微调探索又不过度随机。<br/>
+            <strong class="text-rose-300">异常排查：</strong>若熵瞬间跌至极低且机械臂卡死不动，检查 Prior Buffer 示教是否过于单一导致动作坍缩，或 $\tanh$ 饱和区数值下溢。
+          </p>
+        </div>
+
+        <div class="bg-slatebg border border-borderDark rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold text-teal-300">4. 奖励分类器误报与 ROI 特征对齐</h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-500/15 text-teal-300">Reward Hacking 防线</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>健康状态：</strong>分类器仅在物体真正稳固抓起/插装到位时稳定输出 $r=1$，临界悬空帧判为 $0$。<br/>
+            <strong class="text-rose-300">异常排查：</strong>一旦发现策略学会“遮挡摄像头骗取 $r=1$”或“靠近不抓”，立即截取该失败帧作为负样本加入分类器训练集重训，并核对示教与在线裁剪 ROI 像素坐标是否完全一致。
+          </p>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <script>
-    const ids = ["r", "gamma", "alpha", "qnext", "logpi", "qcurr", "utd"];
-    const modeEl = document.getElementById("done_mode");
-
-    function update() {
-      const vals = {};
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        vals[id] = parseFloat(el.value);
-        document.getElementById("v_" + id).textContent =
-          id === "utd" ? String(vals[id]) : vals[id].toFixed(id === "gamma" ? 3 : 2);
+    // Safe KaTeX rendering helper
+    function renderMathSafe() {
+      if (typeof renderMathInElement === 'function') {
+        try {
+          renderMathInElement(document.body, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+          });
+        } catch (e) {
+          console.warn('KaTeX render fallback:', e);
+        }
       }
-      const mode = modeEl.value;
-      const bootstrapMask = mode === "terminated" ? 0 : 1;
-      const entropyTerm = vals.alpha * vals.logpi;
-      const y = vals.r + vals.gamma * bootstrapMask * (vals.qnext - entropyTerm);
-      const lq = 0.5 * Math.pow(vals.qcurr - y, 2);
-      const lpi = vals.alpha * vals.logpi - vals.qcurr;
-
-      document.getElementById("out_y").textContent = y.toFixed(4);
-      document.getElementById("out_lq").textContent = lq.toFixed(4);
-      document.getElementById("out_lpi").textContent = lpi.toFixed(4);
-
-      let tip = `当前模式：${modeEl.options[modeEl.selectedIndex].text}；熵修正项 α·logπ = ${entropyTerm.toFixed(3)}。`;
-      if (mode === "truncated") {
-        tip += " 超时截断保留下一状态价值自举，避免低估未完成轨迹。";
-      } else if (vals.utd >= 16) {
-        tip += " 高 UTD（>=16）下建议开启 LayerNorm、多 Critic 子集取最小并监控 Q 值虚高与过拟合。";
-      }
-      document.getElementById("out_tip").textContent = tip;
     }
 
-    for (const id of ids) {
-      document.getElementById(id).addEventListener("input", update);
+    // Node Inspector Knowledge Base
+    const NODE_DETAILS = {
+      'actor-rollout': {
+        title: 'Actor 策略网络 π_θ(a_t | s_t) [异步推理端]',
+        badge: '推理前向 · 无梯度',
+        badgeColor: 'text-sky-300 bg-sky-500/15 border-sky-500/30',
+        io: '输入: 视觉 ROI 图像 [B, C, H, W] + 本体状态/力反馈 [B, d_s]\n输出: 高斯分布均值 μ_θ, 标准差 σ_θ → 有界动作 a_t ∈ [-1, 1]^d',
+        formula: '$$u_t \\sim \\mathcal{N}(\\mu_\\theta(s_t), \\sigma_\\theta(s_t)), \\quad a_t = \\tanh(u_t)$$\n$$\\log \\pi_\\theta(a_t \\mid s_t) = \\log \\mu(u_t \\mid s_t) - \\sum_{i=1}^d \\log(1 - \\tanh^2(u_{t,i}))$$',
+        grad: '推理端不计算梯度，按稳定控制频率（如 10–50Hz）运行，并通过异步通道定期接收 Learner 推送的最新参数 θ。',
+        pitfall: '【工程踩坑】示教采集、奖励分类器与 Actor 推理必须使用完全一致的图像 ROI 裁剪与动作缩放边界；连续动作经 tanh 压缩时务必加 Jacobian 修正项（数值稳定写法：2*(log 2 - u - softplus(-2u))）。'
+      },
+      'hil': {
+        title: '人在环干预与安全仲裁器 (HiL Intervention & Safety)',
+        badge: '硬件安全与纠偏入口',
+        badgeColor: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/30',
+        io: '输入: 策略动作 a_policy, 遥操作/手柄输入 a_human, 急停/工作空间边界\n输出: 实际执行动作 a_exec, 干预标志 is_hil ∈ {0, 1}',
+        formula: '$$a_{\\text{exec}} = \\begin{cases} \\text{SafetyClip}(a_{\\text{human}}), & \\text{if } \\text{is\\_hil} = 1 \\\\ \\text{SafetyClip}(a_{\\text{policy}}), & \\text{if } \\text{is\\_hil} = 0 \\end{cases}$$',
+        grad: '外部控制与安全仲裁层，将实际执行的 a_exec 写入 Online Buffer。与 HG-DAgger 不同，HIL-SERL 不把 a_human 当监督标签死背，而是交给 Critic 评估长期价值。',
+        pitfall: '【工程踩坑】严禁全程长时间代打！操作员应在策略偏航或即将卡死时做“短平快”纠偏后立即松手，让策略自己完成收尾动作。'
+      },
+      'classifier': {
+        title: '二元奖励分类器 & 回合边界判定',
+        badge: '稀疏奖励与 Bellman 边界',
+        badgeColor: 'text-teal-300 bg-teal-500/15 border-teal-500/30',
+        io: '输入: 下一时刻观测 s_{t+1} (核心 ROI 图像/状态)\n输出: 二元奖励 r_t ∈ {0, 1}, terminated (d_term), truncated (d_trunc)',
+        formula: '$$r_t = \\mathbb{I}\\left(P_\\psi(\\text{success} \\mid s_{t+1}) &gt; \\tau_{\\text{cls}}\\right) \\in \\{0, 1\\}$$',
+        grad: '分类器在 RL 训练前离线预训练（必要时补充边缘负样本微调），在 RL 循环中冻结参数仅作前向判别。',
+        pitfall: '【工程踩坑】必须严格区分 terminated（任务成功/失败导致环境终止，TD-Target 掩码 1-d=0）与 truncated（达到最大步数超时截断，掩码保留 1，允许价值自举）。'
+      },
+      'buffers': {
+        title: '双池隔离与对称采样 (Prior Buffer + Online Buffer)',
+        badge: 'RLPD 核心数据流',
+        badgeColor: 'text-sky-300 bg-sky-500/15 border-sky-500/30',
+        io: 'Prior Buffer: 离线高质量示教轨迹 (N_prior)\nOnline Buffer: 在线自主交互 + HiL 干预转移 (N_online)\n输出: 对称混合批 B_mix (50% Prior + 50% Online, batch_size B)',
+        formula: '$$\\mathcal{B}_{\\text{mix}} = \\mathcal{B}_{\\text{prior}}^{(B/2)} \\cup \\mathcal{B}_{\\text{online}}^{(B/2)}$$',
+        grad: '数据采样层，每次高 UTD 梯度步均重新抽取独立的对称 mini-batch，避免单批重复更新导致过拟合。',
+        pitfall: '【工程踩坑】切勿把离线示教直接倒进 Online Buffer 混合存储，否则随着在线交互步数增加，几十条示教很快会被稀释殆尽。'
+      },
+      'target-critic': {
+        title: '节点 A: Target Critic 集成与下一步动作采样',
+        badge: 'Stop-Gradient 目标端',
+        badgeColor: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+        io: '输入: 下一状态 s\' ∈ B_mix，当前 Actor 采样的 a\' ~ π_θ(·|s\')\n输出: 随机子集 S (|S|=M=2) 的最小 Target Q 值 min_{j∈S} Q_{φ̄_j}(s\', a\')',
+        formula: '$$a\' \\sim \\pi_\\theta(\\cdot \\mid s\'), \\quad Q_{\\text{target}}(s\', a\') = \\min_{j \\in \\mathcal{S}} Q_{\\bar{\\phi}_j}(s\', a\')$$',
+        grad: '不进行反向传播。参数 φ̄_j 通过 Polyak 软更新缓慢追踪在线 Critic：φ̄_j ← (1-τ)φ̄_j + τφ_j。',
+        pitfall: '【工程踩坑】RLPD 通常维护 N=10 个 Target Critic 并随机抽 M=2 个取最小，这在保留去偏能力的同时避免了全集成取 min 带来的过度悲观低估。'
+      },
+      'td-target': {
+        title: '节点 B: 软 TD-Target 计算模块 (Soft Bellman Target)',
+        badge: '核心价值基准 · sg(y)',
+        badgeColor: 'text-rose-300 bg-rose-500/15 border-rose-500/30',
+        io: '输入: r, d_term, γ, α, min Q_{φ̄}(s\', a\'), log π_θ(a\'|s\')\n输出: 标量监督目标 y (带 stop_gradient)',
+        formula: '$$y = r + \\gamma (1 - d_{\\text{term}}) \\left( \\min_{j \\in \\mathcal{S}} Q_{\\bar{\\phi}_j}(s\', a\') - \\alpha \\log \\pi_\\theta(a\' \\mid s\') \\right)$$',
+        grad: '计算图在此处施加 stop_gradient(y)，确保 Critic Loss 仅更新当前 Q_φ(s,a)，不会顺着 Target 网络或 a\' 修改目标基准。',
+        pitfall: '【工程踩坑】为什么 TD-Target 也要减 α log π\'？因为 SAC 的 Q 定义为“未来折扣奖励 + 未来策略熵总和”，缺少该项会破坏 Soft Bellman 自洽性，导致 Critic 低估高熵探索状态。'
+      },
+      'critic-net': {
+        title: '节点 C1: Critic 网络集成 (Q_φj, j=1...10)',
+        badge: '更新频率: G 次/步 (高 UTD)',
+        badgeColor: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+        io: '输入: 状态特征 s_enc 与动作 a 拼接向量 [B, D + d]\n输出: N=10 个独立 Q 网络预测值 [N, B, 1]',
+        formula: '$$Q_{\\phi_j}(s, a) = \\text{MLP}_{\\text{LayerNorm}}([\\text{enc}(s), a]), \\quad j = 1, \\dots, 10$$',
+        grad: '在计算 L_Q 时回传梯度 ∇_{φ_j} L_Q；在计算 Actor Loss L_π 时暂时冻结参数 φ_j（仅作为可微能量函数把梯度传给 ã）。',
+        pitfall: '【工程踩坑】高 UTD（如 G=20）下隐藏层加 LayerNorm 是防止 Q 值发散的关键结构设计；若使用共享视觉编码器，需注意控制编码器学习率防表征过拟合。'
+      },
+      'critic-loss': {
+        title: '节点 C2: Critic Loss (均方 Bellman 误差 MSBE)',
+        badge: '∇_φj 回传更新 Critic',
+        badgeColor: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+        io: '输入: N=10 个当前预测 Q_{φ_j}(s, a) 与截断目标 sg(y)\n输出: 标量损失 L_Q(φ)',
+        formula: '$$\\mathcal{L}_Q(\\phi) = \\sum_{j=1}^N \\mathbb{E}_{(s,a,r,s\',d)\\sim\\mathcal{B}_{\\text{mix}}} \\left[ \\frac{1}{2} \\left( Q_{\\phi_j}(s, a) - \\text{sg}(y) \\right)^2 \\right]$$',
+        grad: '梯度仅沿 Q_{φ_j}(s, a) 反向传播至在线 Critic 参数 φ_j（以及共享特征编码器，若启用）。',
+        pitfall: '【工程踩坑】训练中若发现 L_Q 突然飙升且 Q_φ 突破理论最大回报 1/(1-γ)，通常是分类器误报、UTD 过高或 learning rate 过大引起自举爆炸。'
+      },
+      'actor-net': {
+        title: '节点 D1: Actor 策略网络 π_θ (重参数化采样端)',
+        badge: '重参数化技巧 (Reparameterization)',
+        badgeColor: 'text-fuchsia-300 bg-fuchsia-500/15 border-fuchsia-500/30',
+        io: '输入: 混合批状态 s ~ B_mix [B, d_s]\n输出: 可微动作样本 ã [B, d] 与精确对数概率 log π_θ(ã | s) [B, 1]',
+        formula: '$$\\tilde{a} = \\tanh(\\mu_\\theta(s) + \\sigma_\\theta(s) \\odot \\epsilon), \\quad \\epsilon \\sim \\mathcal{N}(0, I)$$',
+        grad: '通过把随机性剥离到标准正态噪声 ε，使动作 ã 成为 θ 的确定性可微函数，允许 Q_φ(s, ã) 对动作的梯度直接穿透回传至 θ。',
+        pitfall: '【工程踩坑】对数标准差 log σ_θ 必须做范围裁剪（如 [-20, 2]），否则采样方差退化为 0 或爆炸导致 NaN。'
+      },
+      'actor-loss': {
+        title: '节点 D2: Actor Policy Loss (最大化 Soft Q + 熵)',
+        badge: '∇_θ 回传更新 Actor',
+        badgeColor: 'text-fuchsia-300 bg-fuchsia-500/15 border-fuchsia-500/30',
+        io: '输入: 冻结 Critic 评估值 Q̄_φ(s, ã), 当前温度 α, log π_θ(ã | s)\n输出: 标量策略损失 L_π(θ)',
+        formula: '$$\\mathcal{L}_\\pi(\\theta) = \\mathbb{E}_{s\\sim\\mathcal{B}_{\\text{mix}}, \\epsilon} \\left[ \\alpha \\log \\pi_\\theta(\\tilde{a} \\mid s) - \\frac{1}{N}\\sum_{j=1}^N Q_{\\phi_j}(s, \\tilde{a}) \\right]$$',
+        grad: '梯度同时流经 α·log π_θ(ã|s)（推高策略熵）与 -Q̄_φ(s, ã)（引导动作朝高价值方向移动）回传至 θ；计算时需对 α 与 Critic 参数 φ_j 停止梯度。',
+        pitfall: '【工程踩坑】Actor 更新频率通常与 Critic 同步（或按固定比例延迟更新），且仅基于当前状态 s 重新采样动作 ã 评估，绝不能直接用 Buffer 里的历史动作 a 算 Actor Loss！'
+      },
+      'alpha-loss': {
+        title: '节点 E: 自适应温度参数 α 与 Entropy Loss',
+        badge: '∇_{log α} 自动调节探索强度',
+        badgeColor: 'text-teal-300 bg-teal-500/15 border-teal-500/30',
+        io: '输入: 截断梯度的策略对数概率 sg(log π_θ(ã | s)), 目标熵 H̄\n输出: 标量温度损失 L_α',
+        formula: '$$\\mathcal{L}_\\alpha(\\alpha) = \\mathbb{E}_{s, \\tilde{a}} \\left[ -\\log \\alpha \\cdot \\left( \\text{sg}(\\log \\pi_\\theta(\\tilde{a} \\mid s)) + \\bar{\\mathcal{H}} \\right) \\right]$$',
+        grad: '仅对标量参数 log α 求导更新。当实际熵 -log π < H̄（探索不足）时，括号内为正，梯度推动 log α 增大以加强探索。',
+        pitfall: '【工程踩坑】真机/HiL 任务中，目标熵 H̄ 设得过高会导致机械臂动作持续抖动、操作员难以介入纠偏；一般从 -dim(A) 或更保守的目标熵起步。'
+      }
+    };
+
+    let currentNodeId = 'actor-rollout';
+
+    function selectNode(nodeId) {
+      currentNodeId = nodeId;
+      document.querySelectorAll('.svg-node').forEach(el => {
+        el.classList.remove('node-selected');
+      });
+      const target = document.getElementById('node-' + nodeId);
+      if (target) target.classList.add('node-selected');
+
+      const data = NODE_DETAILS[nodeId];
+      if (!data) return;
+
+      document.getElementById('inspector-tag').textContent = 'node: ' + nodeId;
+      const container = document.getElementById('inspector-content');
+      container.innerHTML = `
+        <div>
+          <span class="inline-block text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${data.badgeColor}">${data.badge}</span>
+          <h3 class="text-sm sm:text-base font-bold text-white mt-2">${data.title}</h3>
+        </div>
+        <div class="bg-panelLight/70 border border-borderDark rounded-lg p-2.5">
+          <div class="text-[11px] font-semibold text-slate-400 mb-1">输入 / 输出张量与接口</div>
+          <pre class="text-[11px] font-mono text-slate-200 whitespace-pre-wrap leading-relaxed">${data.io}</pre>
+        </div>
+        <div class="bg-panelLight/70 border border-borderDark rounded-lg p-2.5">
+          <div class="text-[11px] font-semibold text-slate-400 mb-1">核心数学公式</div>
+          <div class="text-xs text-sky-200 overflow-x-auto">${data.formula}</div>
+        </div>
+        <div class="bg-panelLight/70 border border-borderDark rounded-lg p-2.5">
+          <div class="text-[11px] font-semibold text-slate-400 mb-1">反向传播与梯度流向</div>
+          <p class="text-xs text-slate-300 leading-relaxed">${data.grad}</p>
+        </div>
+        <div class="bg-rose-950/30 border border-rose-500/30 rounded-lg p-2.5">
+          <p class="text-xs text-rose-200 leading-relaxed">${data.pitfall}</p>
+        </div>
+      `;
+      renderMathSafe();
     }
-    modeEl.addEventListener("change", update);
-    update();
+
+    // Graph Mode Switcher
+    function setGraphMode(mode) {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = 'mode-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition cursor-pointer';
+      });
+      const activeBtn = document.getElementById('btn-mode-' + mode);
+      if (activeBtn) {
+        activeBtn.className = 'mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 transition cursor-pointer';
+      }
+
+      const nodes = document.querySelectorAll('.svg-node');
+      const edges = document.querySelectorAll('.edge-group');
+
+      if (mode === 'all') {
+        nodes.forEach(n => { n.classList.remove('dimmed'); n.classList.add('highlighted'); });
+        edges.forEach(e => { e.classList.remove('dimmed'); e.classList.add('highlighted'); });
+        return;
+      }
+
+      const targetGroup = mode === 'critic' ? 'critic-flow' : 'actor-flow';
+      nodes.forEach(n => {
+        const groups = (n.getAttribute('data-groups') || '').split(' ');
+        if (groups.includes(targetGroup)) {
+          n.classList.remove('dimmed'); n.classList.add('highlighted');
+        } else {
+          n.classList.remove('highlighted'); n.classList.add('dimmed');
+        }
+      });
+      edges.forEach(e => {
+        const groups = (e.getAttribute('data-group') || '').split(' ');
+        if (groups.includes(targetGroup)) {
+          e.classList.remove('dimmed'); e.classList.add('highlighted');
+        } else {
+          e.classList.remove('highlighted'); e.classList.add('dimmed');
+        }
+      });
+    }
+
+    // Sandbox Simulator State & Logic
+    let simState = {
+      r: 0,
+      boundary: 'running' // 'running' | 'terminated' | 'truncated'
+    };
+
+    function setReward(val) {
+      simState.r = val;
+      document.getElementById('val-r').textContent = val.toFixed(2);
+      document.getElementById('r-btn-0').className = val === 0
+        ? 'flex-1 py-1 rounded-lg text-xs font-mono bg-sky-500/25 text-sky-200 border border-sky-500/40 cursor-pointer'
+        : 'flex-1 py-1 rounded-lg text-xs font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer';
+      document.getElementById('r-btn-1').className = val === 1
+        ? 'flex-1 py-1 rounded-lg text-xs font-mono bg-emerald-500/25 text-emerald-200 border border-emerald-500/40 cursor-pointer'
+        : 'flex-1 py-1 rounded-lg text-xs font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer';
+      updateSim();
+    }
+
+    function setBoundary(type) {
+      simState.boundary = type;
+      const mapLabel = {
+        running: 'running (d=0)',
+        terminated: 'terminated (d=1)',
+        truncated: 'truncated (d=0)'
+      };
+      document.getElementById('val-boundary').textContent = mapLabel[type];
+      ['running', 'terminated', 'truncated'].forEach(k => {
+        const el = document.getElementById('b-' + k);
+        el.className = k === type
+          ? 'py-1 rounded-lg text-[11px] font-mono bg-sky-500/25 text-sky-200 border border-sky-500/40 cursor-pointer'
+          : 'py-1 rounded-lg text-[11px] font-mono bg-panelLight text-slate-400 border border-borderDark cursor-pointer';
+      });
+      updateSim();
+    }
+
+    function applyPreset(name) {
+      if (name === 'success') {
+        setReward(1);
+        setBoundary('terminated');
+        document.getElementById('inp-gamma').value = 0.99;
+        document.getElementById('inp-alpha').value = 0.12;
+        document.getElementById('inp-qtarget').value = 8.0;
+        document.getElementById('inp-logpi').value = -5.5;
+        document.getElementById('inp-qcurr').value = 0.4;
+        document.getElementById('inp-qactor').value = 0.9;
+        document.getElementById('inp-utd').value = 20;
+        document.getElementById('chk-ln').checked = true;
+      } else if (name === 'timeout') {
+        setReward(0);
+        setBoundary('truncated');
+        document.getElementById('inp-gamma').value = 0.99;
+        document.getElementById('inp-alpha').value = 0.15;
+        document.getElementById('inp-qtarget').value = 7.2;
+        document.getElementById('inp-logpi').value = -4.8;
+        document.getElementById('inp-qcurr').value = 6.8;
+        document.getElementById('inp-qactor').value = 7.0;
+        document.getElementById('inp-utd').value = 20;
+        document.getElementById('chk-ln').checked = true;
+      } else if (name === 'overfit') {
+        setReward(0);
+        setBoundary('running');
+        document.getElementById('inp-gamma').value = 0.99;
+        document.getElementById('inp-alpha').value = 0.03;
+        document.getElementById('inp-qtarget').value = 21.4;
+        document.getElementById('inp-logpi').value = -1.2;
+        document.getElementById('inp-qcurr').value = 18.6;
+        document.getElementById('inp-qactor').value = 22.0;
+        document.getElementById('inp-utd').value = 48;
+        document.getElementById('chk-ln').checked = false;
+      }
+      updateSim();
+    }
+
+    function updateSim() {
+      const gamma = parseFloat(document.getElementById('inp-gamma').value);
+      const alpha = parseFloat(document.getElementById('inp-alpha').value);
+      const qTargetMin = parseFloat(document.getElementById('inp-qtarget').value);
+      const logPi = parseFloat(document.getElementById('inp-logpi').value);
+      const qCurr = parseFloat(document.getElementById('inp-qcurr').value);
+      const qActor = parseFloat(document.getElementById('inp-qactor').value);
+      const hBar = parseFloat(document.getElementById('inp-hbar').value);
+      const utd = parseInt(document.getElementById('inp-utd').value, 10);
+      const hasLN = document.getElementById('chk-ln').checked;
+
+      document.getElementById('val-gamma').textContent = gamma.toFixed(2);
+      document.getElementById('val-alpha').textContent = alpha.toFixed(2);
+      document.getElementById('val-qtarget').textContent = qTargetMin.toFixed(2);
+      document.getElementById('val-logpi').textContent = logPi.toFixed(2);
+      document.getElementById('val-qcurr').textContent = qCurr.toFixed(2);
+      document.getElementById('val-qactor').textContent = qActor.toFixed(2);
+      document.getElementById('val-hbar').textContent = hBar.toFixed(2);
+      document.getElementById('val-utd').textContent = utd + 'x';
+
+      // d_term = 1 only when terminated; truncated keeps bootstrap (1 - d_term = 1)
+      const dTerm = simState.boundary === 'terminated' ? 1 : 0;
+      const mask = 1 - dTerm;
+
+      const termR = simState.r;
+      const termQ = gamma * mask * qTargetMin;
+      const termEnt = gamma * mask * (-alpha * logPi);
+      const y = termR + termQ + termEnt;
+
+      const lossQ = 0.5 * Math.pow(qCurr - y, 2);
+      const lossPi = alpha * logPi - qActor;
+      const logAlpha = Math.log(Math.max(alpha, 1e-6));
+      const lossAlpha = -logAlpha * (logPi + hBar);
+
+      document.getElementById('out-td-total').textContent = y.toFixed(3);
+      document.getElementById('out-td-r').textContent = (termR >= 0 ? '+' : '') + termR.toFixed(3);
+      document.getElementById('out-td-q').textContent = (termQ >= 0 ? '+' : '') + termQ.toFixed(3);
+      document.getElementById('out-td-ent').textContent = (termEnt >= 0 ? '+' : '') + termEnt.toFixed(3);
+
+      const boundaryNote = document.getElementById('out-boundary-note');
+      if (simState.boundary === 'terminated') {
+        boundaryNote.textContent = '当前为真实终止 (terminated, d=1)：掩码 (1-d)=0 彻底截断未来价值自举，y 严格等于即时奖励 r。';
+      } else if (simState.boundary === 'truncated') {
+        boundaryNote.textContent = '当前为时间超时截断 (truncated, d=0)：状态本身未结束，掩码保持为 1，继续自举下一状态的软价值，避免低估超时前动作。';
+      } else {
+        boundaryNote.textContent = '当前为正常转移步 (d=0)：软 TD-Target 同时包含折扣未来最小 Q 与未来策略熵奖金 (-α log π\')。';
+      }
+
+      document.getElementById('out-loss-q').textContent = lossQ.toFixed(3);
+      document.getElementById('out-grad-q').textContent = qCurr < y ? '梯度推高 Q_φ ↑' : (qCurr > y ? '梯度压低 Q_φ ↓' : '已对齐 TD 目标');
+
+      document.getElementById('out-loss-pi').textContent = lossPi.toFixed(3);
+      document.getElementById('out-loss-alpha').textContent = lossAlpha.toFixed(3);
+
+      const currentEntropy = -logPi;
+      const gradAlphaEl = document.getElementById('out-grad-alpha');
+      if (currentEntropy < -hBar) {
+        gradAlphaEl.textContent = `当前熵 ${currentEntropy.toFixed(1)} < ${(-hBar).toFixed(1)} → 增大 α ↑`;
+      } else {
+        gradAlphaEl.textContent = `当前熵 ${currentEntropy.toFixed(1)} ≥ ${(-hBar).toFixed(1)} → 减小 α ↓`;
+      }
+
+      // Diagnostic Alert
+      const alertBox = document.getElementById('out-alert-box');
+      if (!hasLN && utd >= 16) {
+        alertBox.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-rose-950/50 border-rose-500/50 text-rose-200';
+        alertBox.innerHTML = '<strong>[高危预警：高 UTD 无 LayerNorm]</strong> 当前 UTD = ' + utd + 'x 且关闭了 LayerNorm。高更新比下自举误差会指数级放大，极易引发 Q 值虚高发散（见预设 Q=21.4）与动作痉挛坍缩！';
+      } else if (qTargetMin > 15 || y > 15) {
+        alertBox.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-amber-950/50 border-amber-500/50 text-amber-200';
+        alertBox.innerHTML = '<strong>[Q 值虚高警告]</strong> 在稀疏奖励 r ∈ {0, 1} 下，理论最大折扣回报受限于 1/(1-γ) 内的合理区间。当前 y = ' + y.toFixed(2) + ' 偏高，请排查分类器误报、d_term 掩码或集成子集 M 设置。';
+      } else if (currentEntropy < 1.5 && alpha < 0.05) {
+        alertBox.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-amber-950/50 border-amber-500/50 text-amber-200';
+        alertBox.innerHTML = '<strong>[策略过早坍缩风险]</strong> 策略熵与温度 α 均处于极低水平，机械臂可能丧失局部微调探索能力；可检查目标熵 H̄ 设置或先验示教多样性。';
+      } else {
+        alertBox.className = 'rounded-xl p-3 border text-xs leading-relaxed bg-emerald-950/40 border-emerald-500/40 text-emerald-200';
+        alertBox.innerHTML = '<strong>[状态健康]</strong> 双池对称采样 + LayerNorm Critic 集成 + 软 Bellman 自洽目标处于稳定区间。继续监控成功率上升与人工干预率下降的剪刀差趋势。';
+      }
+    }
+
+    // Tab Switcher
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition cursor-pointer';
+      });
+      document.getElementById('tab-' + tab).className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 transition cursor-pointer';
+
+      document.getElementById('pane-networks').classList.toggle('hidden', tab !== 'networks');
+      document.getElementById('pane-diagnostics').classList.toggle('hidden', tab !== 'diagnostics');
+    }
+
+    // Toast Helper
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    // Copy Markdown Notes (using textarea + execCommand fallback for iframe safety)
+    function copyMarkdownNotes() {
+      const md = `# HIL-SERL 架构与 Actor-Critic / TD-Target / Loss 核心工程师笔记
+
+## 1. 异步系统闭环与双池数据流
+- **Actor 进程 (10-50Hz 推理端)**：输入视觉 ROI + 本体状态，输出高斯均值/方差经 $\\tanh$ 压缩至 $[-1, 1]^d$，严格计算 Jacobian 修正：
+  $$\\log \\pi_\\theta(a \\mid s) = \\log \\mu(u \\mid s) - \\sum_{i=1}^d \\log(1 - \\tanh^2(u_i))$$
+- **HiL 干预与安全仲裁器**：操作员在偏航/卡死边缘做“短平快”接管纠偏并记录干预标志，避免全程代打。
+- **二元奖励分类器与回合边界**：输出 $r_t \\in \\{0, 1\\}$；严格区分 \`terminated\`（真实终止，$1-d=0$）与 \`truncated\`（超时截断，保留自举）。
+- **RLPD 双池对称采样**：\`Prior Buffer\` (50%) 与 \`Online Buffer\` (50%) 隔离存储，每次高 UTD 迭代重新抽样拼接 batch。
+
+## 2. Learner 高 UTD 计算图与三大 Loss
+1. **软 TD-Target (带 stop_gradient)**：
+   $$y = r + \\gamma (1 - d_{\\text{term}}) \\left( \\min_{j \\in \\mathcal{S}} Q_{\\bar{\\phi}_j}(s', a') - \\alpha \\log \\pi_\\theta(a' \\mid s') \\right)$$
+   - 从 $N=10$ 个 Target Critic 随机抽子集 $\\mathcal{S}$ ($M=2$) 取最小抑制高估；减去 $\\alpha \\log \\pi'$ 维持 Soft Bellman 自洽。
+2. **Critic Loss (MSBE，带 LayerNorm 集成)**：
+   $$\\mathcal{L}_Q(\\phi_j) = \\mathbb{E}\\left[ \\frac{1}{2} \\left( Q_{\\phi_j}(s, a) - \\text{sg}(y) \\right)^2 \\right], \\quad j=1,\\dots,10$$
+3. **Actor Policy Loss (重参数化 $\\tilde{a} = \\tanh(\\mu_\\theta + \\sigma_\\theta \\odot \\epsilon)$，冻结 $\\phi_j$)**：
+   $$\\mathcal{L}_\\pi(\\theta) = \\mathbb{E}\\left[ \\alpha \\log \\pi_\\theta(\\tilde{a} \\mid s) - \\frac{1}{N}\\sum_{j=1}^N Q_{\\phi_j}(s, \\tilde{a}) \\right]$$
+4. **Entropy Temperature Loss**：
+   $$\\mathcal{L}_\\alpha(\\alpha) = \\mathbb{E}\\left[ -\\log \\alpha \\left( \\text{sg}(\\log \\pi_\\theta(\\tilde{a} \\mid s)) + \\bar{\\mathcal{H}} \\right) \\right]$$
+5. **Polyak 软更新**：$\\bar{\\phi}_j \\leftarrow (1-\\tau)\\bar{\\phi}_j + \\tau\\phi_j$。
+`;
+      const ta = document.createElement('textarea');
+      ta.value = md;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已复制完整 HIL-SERL Markdown 工程师笔记！');
+      } catch (e) {
+        showToast('复制失败，请手动复制页面内容');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Export Complete HTML Source
+    function exportHtmlSource() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'hil_serl_workbench.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已触发 hil_serl_workbench.html 下载，可直接托管获取 URL！');
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      selectNode('actor-rollout');
+      updateSim();
+      renderMathSafe();
+    });
   </script>
 </body>
 </html>
