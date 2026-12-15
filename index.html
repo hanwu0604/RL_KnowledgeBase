@@ -3,212 +3,255 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RL KnowledgeBase · 强化学习知识文档与交互式工作台</title>
+  <title>HIL-SERL 工作台 · Actor / Critic / TD-Target / Loss</title>
   <style>
     :root {
-      --bg: #0a0f1e;
-      --surface: #11182c;
-      --surface-2: #17213a;
-      --text: #e8eef9;
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #18223d;
+      --text: #e6edf7;
       --muted: #94a3b8;
       --border: rgba(148, 163, 184, 0.2);
       --accent: #38bdf8;
       --accent-2: #a78bfa;
-      --accent-3: #2dd4bf;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
     }
-
     * { box-sizing: border-box; }
-
     body {
       margin: 0;
-      min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      background: radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.14), transparent 42%),
-                  radial-gradient(circle at 85% 10%, rgba(167, 139, 250, 0.1), transparent 36%),
-                  var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
-      display: flex;
-      flex-direction: column;
+      line-height: 1.6;
     }
-
+    header {
+      padding: 24px 28px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(56,189,248,0.08), transparent);
+    }
+    header h1 { margin: 0 0 6px; font-size: 22px; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; }
     main {
-      max-width: 980px;
-      width: 100%;
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 56px 24px 48px;
-      flex: 1;
-    }
-
-    .badge {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent-3);
-      background: rgba(45, 212, 191, 0.12);
-      border: 1px solid rgba(45, 212, 191, 0.3);
-      padding: 4px 12px;
-      border-radius: 999px;
-      margin-bottom: 14px;
-    }
-
-    h1 {
-      margin: 0 0 10px;
-      font-size: clamp(26px, 4vw, 36px);
-      letter-spacing: 0.2px;
-    }
-
-    .lead {
-      margin: 0 0 32px;
-      color: var(--muted);
-      font-size: 15.5px;
-      max-width: 720px;
-    }
-
-    .topic-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px 26px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
-    }
-
-    .topic-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-
-    .topic-card h2 {
-      margin: 0;
-      font-size: 20px;
-      color: var(--accent);
-    }
-
-    .tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .tag {
-      font-size: 11.5px;
-      padding: 2px 9px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.12);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-    }
-
-    .topic-desc {
-      color: var(--muted);
-      font-size: 14px;
-      margin: 0 0 20px;
-    }
-
-    .actions {
+      padding: 24px 28px 48px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
+      gap: 20px;
     }
-
-    .action-btn {
-      display: block;
-      text-decoration: none;
-      color: var(--text);
-      background: var(--surface-2);
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 16px 18px;
-      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+      padding: 18px 20px;
     }
-
-    .action-btn:hover {
-      transform: translateY(-2px);
-      border-color: var(--accent);
-      background: #1d2a49;
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      color: var(--accent);
     }
-
-    .action-btn.primary {
-      border-color: rgba(56, 189, 248, 0.45);
-      background: linear-gradient(150deg, rgba(56, 189, 248, 0.16), var(--surface-2));
+    .card h3 {
+      margin: 12px 0 6px;
+      font-size: 14px;
+      color: var(--accent-2);
     }
-
-    .action-title {
-      font-size: 15.5px;
-      font-weight: 700;
-      margin-bottom: 4px;
-      color: #ffffff;
-    }
-
-    .action-sub {
+    .formula {
+      background: var(--panel-2);
+      border-left: 3px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12.5px;
-      color: var(--muted);
+      overflow-x: auto;
+      margin: 8px 0;
     }
-
-    footer {
-      max-width: 980px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 16px 24px 32px;
-      font-size: 12.5px;
-      color: var(--muted);
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .ctrl {
+      background: var(--panel-2);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .ctrl label {
       display: flex;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
     }
-
-    footer a {
-      color: var(--accent);
-      text-decoration: none;
+    .ctrl span.val { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
     }
-
-    footer a:hover {
-      text-decoration: underline;
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
     }
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 18px; font-weight: 700; margin-top: 4px; color: var(--good); }
+    .alert {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      color: var(--warn);
+    }
+    ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+    li { margin-bottom: 5px; }
+    strong { color: var(--text); }
   </style>
 </head>
 <body>
-  <main>
-    <div class="badge">Reinforcement Learning Engineering Notes</div>
-    <h1>RL KnowledgeBase</h1>
-    <p class="lead">
-      面向强化学习与机器人算法工程师的专题技术笔记与交互式原理工作台，沉淀核心架构闭环、数学公式推导与仿真到真机调参实操。
-    </p>
+  <header>
+    <h1>HIL-SERL 架构与 Actor / Critic / TD-Target / Loss 沙盒</h1>
+    <p>面向 SAC + RLPD 底座与异步 Actor–Learner 闭环的交互式数值与公式参考页</p>
+  </header>
 
-    <section class="topic-card" aria-label="HIL-SERL 专题">
-      <div class="topic-header">
-        <h2>HIL-SERL · Human-in-the-Loop Sample-Efficient RL</h2>
-        <div class="tags">
-          <span class="tag">SAC / RLPD</span>
-          <span class="tag">Dual Replay Buffers</span>
-          <span class="tag">LeRobot Sim2Real</span>
+  <main>
+    <section class="grid-2">
+      <div class="card">
+        <h2>Actor 网络与 Policy / Entropy Loss</h2>
+        <ul>
+          <li><strong>功能：</strong>在 Actor 进程按控制节拍输出连续动作，结合 $\tanh$ 压缩与对数概率 Jacobian 修正；遇人工接管或安全护栏时由仲裁器覆盖执行动作。</li>
+          <li><strong>重参数化更新：</strong>对采样动作 $\tilde{a}$ 回传梯度，同时自适应调整 $\log \alpha$ 逼近目标熵。</li>
+        </ul>
+        <div class="formula">L_pi(theta) = E[ alpha * log pi_theta(a_tilde | s) - min_j Q_phi_j(s, a_tilde) ]</div>
+        <div class="formula">L_alpha = E[ -alpha * (log pi_theta(a | s) + H_target) ]</div>
+      </div>
+
+      <div class="card">
+        <h2>Critic 网络集成、软 TD-Target 与 MSBE Loss</h2>
+        <ul>
+          <li><strong>功能：</strong>采用多 Critic 集成（常配 LayerNorm）估计 Soft Q，从 Target Critic 子集 $\mathcal{S}$ 取最小并减去熵项 $\alpha \log \pi_\theta(a' \mid s')$。</li>
+          <li><strong>边界注意：</strong>严格区分 `terminated`（$d=1$，终止清零自举）与 `truncated`（超时截断，保留下一状态价值估计）。</li>
+        </ul>
+        <div class="formula">y = r + gamma * (1 - d) * ( min_{j in S} Q_target_j(s', a') - alpha * log pi_theta(a' | s') )</div>
+        <div class="formula">L_Q(phi_j) = E[ 0.5 * (Q_phi_j(s, a) - y)^2 ] ,  phi_target &lt;- (1-tau)*phi_target + tau*phi</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>软 TD-Target 与 Loss 实时沙盒</h2>
+      <div class="controls">
+        <div class="ctrl">
+          <label>奖励 r <span class="val" id="v_r">0.00</span></label>
+          <input id="r" type="range" min="0" max="1" step="0.05" value="0.00" />
+        </div>
+        <div class="ctrl">
+          <label>折扣因子 gamma <span class="val" id="v_gamma">0.99</span></label>
+          <input id="gamma" type="range" min="0.90" max="0.999" step="0.001" value="0.99" />
+        </div>
+        <div class="ctrl">
+          <label>温度 alpha <span class="val" id="v_alpha">0.10</span></label>
+          <input id="alpha" type="range" min="0.01" max="0.50" step="0.01" value="0.10" />
+        </div>
+        <div class="ctrl">
+          <label>min Q_target(s', a') <span class="val" id="v_qnext">4.50</span></label>
+          <input id="qnext" type="range" min="-2" max="15" step="0.1" value="4.50" />
+        </div>
+        <div class="ctrl">
+          <label>log pi(a' | s') <span class="val" id="v_logpi">-1.20</span></label>
+          <input id="logpi" type="range" min="-5" max="1" step="0.05" value="-1.20" />
+        </div>
+        <div class="ctrl">
+          <label>当前 Q_phi(s, a) <span class="val" id="v_qcurr">4.80</span></label>
+          <input id="qcurr" type="range" min="-2" max="15" step="0.1" value="4.80" />
+        </div>
+        <div class="ctrl">
+          <label>UTD 倍率 <span class="val" id="v_utd">10</span></label>
+          <input id="utd" type="range" min="1" max="32" step="1" value="10" />
+        </div>
+        <div class="ctrl">
+          <label>回合结束类型</label>
+          <select id="done_mode">
+            <option value="active">未结束 (d = 0)</option>
+            <option value="terminated">真正终止 terminated (d = 1)</option>
+            <option value="truncated">超时截断 truncated (保留自举)</option>
+          </select>
         </div>
       </div>
-      <p class="topic-desc">
-        涵盖异步 Actor–Learner 系统闭环、Prior / Online 50/50 对称采样、二元奖励分类器与 terminated / truncated 边界区分、Squashed Gaussian Actor、多 Critic LayerNorm 集成、软 TD-Target 与三大 Loss 实时沙盒。
-      </p>
-      <div class="actions">
-        <a class="action-btn primary" href="hil-serl/web/hil-serl-workbench.html">
-          <div class="action-title">进入 HIL-SERL 交互式工作台 &rarr;</div>
-          <div class="action-sub">可点击四模块闭环、核心公式速查与 9 参数实时 TD-Target / 三大 Loss 沙盒</div>
-        </a>
-        <a class="action-btn" href="https://github.com/hanwu0604/RL_KnowledgeBase/blob/main/hil-serl/docs/hil-serl-notes.md" target="_blank" rel="noopener">
-          <div class="action-title">阅读 HIL-SERL 核心知识文档 &nearr;</div>
-          <div class="action-sub">在 GitHub 上阅读完整 Markdown（含 Mermaid 架构图、LaTeX 公式与监控排查表）</div>
-        </a>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="k">软 TD-Target (y)</div>
+          <div class="v" id="out_y">-</div>
+        </div>
+        <div class="metric">
+          <div class="k">Critic MSBE Loss (L_Q)</div>
+          <div class="v" id="out_lq">-</div>
+        </div>
+        <div class="metric">
+          <div class="k">Actor 代理项 (alpha*logpi - Q)</div>
+          <div class="v" id="out_lpi">-</div>
+        </div>
       </div>
+      <div class="alert" id="out_tip">-</div>
     </section>
   </main>
 
-  <footer>
-    <span>RL KnowledgeBase · Hosted on GitHub Pages</span>
-    <a href="https://github.com/hanwu0604/RL_KnowledgeBase" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
-  </footer>
+  <script>
+    const ids = ["r", "gamma", "alpha", "qnext", "logpi", "qcurr", "utd"];
+    const modeEl = document.getElementById("done_mode");
+
+    function update() {
+      const vals = {};
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        vals[id] = parseFloat(el.value);
+        document.getElementById("v_" + id).textContent =
+          id === "utd" ? String(vals[id]) : vals[id].toFixed(id === "gamma" ? 3 : 2);
+      }
+      const mode = modeEl.value;
+      const bootstrapMask = mode === "terminated" ? 0 : 1;
+      const entropyTerm = vals.alpha * vals.logpi;
+      const y = vals.r + vals.gamma * bootstrapMask * (vals.qnext - entropyTerm);
+      const lq = 0.5 * Math.pow(vals.qcurr - y, 2);
+      const lpi = vals.alpha * vals.logpi - vals.qcurr;
+
+      document.getElementById("out_y").textContent = y.toFixed(4);
+      document.getElementById("out_lq").textContent = lq.toFixed(4);
+      document.getElementById("out_lpi").textContent = lpi.toFixed(4);
+
+      let tip = `当前模式：${modeEl.options[modeEl.selectedIndex].text}；熵修正项 α·logπ = ${entropyTerm.toFixed(3)}。`;
+      if (mode === "truncated") {
+        tip += " 超时截断保留下一状态价值自举，避免低估未完成轨迹。";
+      } else if (vals.utd >= 16) {
+        tip += " 高 UTD（>=16）下建议开启 LayerNorm、多 Critic 子集取最小并监控 Q 值虚高与过拟合。";
+      }
+      document.getElementById("out_tip").textContent = tip;
+    }
+
+    for (const id of ids) {
+      document.getElementById(id).addEventListener("input", update);
+    }
+    modeEl.addEventListener("change", update);
+    update();
+  </script>
 </body>
 </html>
