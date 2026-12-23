@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuperMimic 科研工作台 · 可微世界模型与 BPTT</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #111827;
+      --panel-2: #161f30;
+      --border: #283548;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+      background: rgba(11, 15, 23, 0.88);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { display: flex; flex-direction: column; gap: 2px; }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+    .brand span { font-size: 12px; color: var(--muted); }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+    }
+    nav a:hover { color: var(--text); border-color: var(--border); background: var(--panel); }
+    main { max-width: 1240px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 17px; color: var(--blue); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn.active { border-color: var(--blue); color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+    .btn.warn.active { border-color: var(--rose); color: var(--rose); box-shadow: inset 0 0 0 1px var(--rose); }
+    .pill {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .pill.freeze { color: var(--blue); border-color: rgba(56,189,248,0.45); }
+    .pill.train { color: var(--green); border-color: rgba(52,211,153,0.45); }
+    .formula {
+      background: var(--panel-2);
+      border-left: 3px solid var(--amber);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--text);
+      overflow-x: auto;
+    }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .ctrl { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .ctrl label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .ctrl span { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--blue); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .kpi .k { font-size: 12px; color: var(--muted); }
+    .kpi .v { font-size: 18px; font-weight: 700; color: var(--green); margin-top: 4px; }
+    .kpi .v.warn { color: var(--rose); }
+    .canvas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
+    canvas { width: 100%; height: 240px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SuperMimic 科研工作台</h1>
+      <span>可微世界模型 · 软生存权重 · H-Step BPTT · Critic 消融与抗扰对比</span>
+    </div>
+    <nav>
+      <a href="#stages">三阶段闭环</a>
+      <a href="#io">输入输出契约</a>
+      <a href="#sim">H-Step 模拟器</a>
+      <a href="#compare">路线对照</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="stages" class="card">
+      <h2>1. 三阶段同步演进与冻结/解冻边界</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+        <button class="btn stage-btn active" data-stage="1">Stage 1 · Collect Data</button>
+        <button class="btn stage-btn" data-stage="2">Stage 2 · Fit World Model</button>
+        <button class="btn stage-btn" data-stage="3">Stage 3 · BPTT Improve Policy</button>
+      </div>
+      <div id="stage-detail" class="grid-2"></div>
+    </section>
+
+    <section id="io" class="card">
+      <h2>2. 网络模块契约与关键设计思考</h2>
+      <div class="grid-3">
+        <div class="ctrl">
+          <strong>编码器 E_θ + 解码器 D_θ</strong>
+          <p class="note">g_t 经 E_θ 映射到有界潜空间 z_t ∈ (-1,1)^d，与 o_t/历史进共享 D_θ 输出 a_t；采数加 ε_t 写 Buffer，BPTT 每步回注传感器噪声 η_t。</p>
+        </div>
+        <div class="ctrl">
+          <strong>共享可微世界模型 f_ω</strong>
+          <p class="note">输入 (ŝ_t, a_{t-1}, ξ)，预测 (ô, r̂, d̂ ∈ [0,1])；k 步短窗监督抑制自回归漂移，Stage 3 冻结仅传梯度。</p>
+        </div>
+        <div class="ctrl">
+          <strong>价值网络 V_ψ（无 EMA Target）</strong>
+          <p class="note">承接 H 步终点 ŝ_H 之后的远期回报与受推力扰动回稳；部署期剥离，避免短视与走钢丝。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sim" class="card">
+      <h2>3. H-Step 展开、Critic V_ψ 消融与外部推力扰动回稳沙盒</h2>
+      <div class="formula">J_hat(theta) ≈ E[ sum_{t=0}^{H-1} gamma^t * c_t * r_hat_{t+1} + mode * gamma^H * c_H * V_psi(s_hat_H) ] ,  c_{t+1} = c_t * (1 - d_hat_{t+1})</div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0;">
+        <button id="btn_critic" class="btn active">Critic V_ψ: 开启（远期自举）</button>
+        <button id="btn_nocritic" class="btn warn">消融: 关闭 Critic（纯短窗 BPTT）</button>
+        <span class="note" id="ablation_hint" style="margin:0;">当前对比：With Critic（绿） vs. No Critic（红）在受推力后的回稳速度与生存保留。</span>
+      </div>
+
+      <div class="controls">
+        <div class="ctrl">
+          <label>展开步数 H <span id="v_H">32</span></label>
+          <input id="H" type="range" min="8" max="64" step="4" value="32" />
+        </div>
+        <div class="ctrl">
+          <label>折扣因子 gamma <span id="v_gamma">0.990</span></label>
+          <input id="gamma" type="range" min="0.90" max="0.999" step="0.001" value="0.990" />
+        </div>
+        <div class="ctrl">
+          <label>基线终止风险 d_hat <span id="v_d">0.02</span></label>
+          <input id="d" type="range" min="0.00" max="0.12" step="0.01" value="0.02" />
+        </div>
+        <div class="ctrl">
+          <label>外部推力幅值 <span id="v_imp">0.65</span></label>
+          <input id="imp" type="range" min="0.00" max="1.00" step="0.05" value="0.65" />
+        </div>
+        <div class="ctrl">
+          <label>推力施加步 t_push <span id="v_push">10</span></label>
+          <input id="push" type="range" min="2" max="28" step="1" value="10" />
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="k">终点软生存 c_H (With Critic)</div><div class="v" id="out_c_with">-</div></div>
+        <div class="kpi"><div class="k">终点软生存 c_H (No Critic)</div><div class="v warn" id="out_c_no">-</div></div>
+        <div class="kpi"><div class="k">推力后回稳步数差</div><div class="v" id="out_rec">-</div></div>
+        <div class="kpi"><div class="k">末端折现 gamma^H</div><div class="v" id="out_gH">-</div></div>
+      </div>
+
+      <div class="canvas-grid">
+        <canvas id="chart_rec" width="580" height="240"></canvas>
+        <canvas id="chart_surv" width="580" height="240"></canvas>
+      </div>
+      <p class="note">说明：左图为受推力后姿态偏差/倾角恢复曲线（越低越稳）；右图为软生存权重 c_t 衰减对比。此沙盒用于直观理解 Critic 消融效应，并非真实实验日志。</p>
+    </section>
+
+    <section id="compare" class="card">
+      <h2>4. 横向对照：PPO vs. SAC/RLPD vs. SuperMimic</h2>
+      <table>
+        <thead>
+          <tr><th>维度</th><th>PPO</th><th>SAC / RLPD (HIL-SERL)</th><th>SuperMimic</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>梯度来源</td><td>采样优势 Â_t + clip</td><td>软 Q 价值 + 重参数化</td><td>冻结 f_ω 的 H 步 BPTT 解析梯度</td></tr>
+          <tr><td>动力学建模</td><td>无（黑盒环境）</td><td>无显式模型，靠 Q 自举</td><td>跨动作共享可微 f_ω（k 步短窗）</td></tr>
+          <tr><td>主要短板</td><td>大动作库采样成本高</td><td>高 UTD 易虚高/过拟合</td><td>模型偏差累积、接触突变近似</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const stageData = {
+      1: {
+        left: `<h3>前向与采样流</h3><p>o_t, g_t → π_θ <span class="pill freeze">冻结</span> → a_t + ε_t (a_exec) → 非可微仿真器 (ξ) → 存入 Replay Buffer B。</p>`,
+        right: `<h3>设计要点</h3><p>存实际执行的带噪动作 a_exec 而非干净输出，撑开 (s, a) 边界，避免 f_ω 缺边缘样本。</p>`
+      },
+      2: {
+        left: `<h3>监督拟合流</h3><p>从 B 抽 k 步短窗 (s, a_exec, ξ) → f_ω <span class="pill train">更新</span> → 预测 ô, r̂, d̂，算多步状态误差与终止交叉熵。</p>`,
+        right: `<h3>设计要点</h3><p>跨动作共享物理底色；显式输入 ξ 区分“动作变了”还是“物理参数变了”。</p>`
+      },
+      3: {
+        left: `<h3>闭环想象与反传</h3><p>s_0, ξ → f_ω <span class="pill freeze">冻结</span> → ô + η_t → π_θ <span class="pill train">BPTT</span> → 软权重 c_t + γ^H c_H V_ψ(ŝ_H) <span class="pill train">更新</span>。</p>`,
+        right: `<h3>设计要点</h3><p>冻结 ω 防“钻模型空子”；H 步闭环里每步都调用 π_θ，梯度沿时间链汇总回 θ。</p>`
+      }
+    };
+    const detailEl = document.getElementById("stage-detail");
+    function renderStage(k) {
+      document.querySelectorAll(".stage-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.stage) === k));
+      detailEl.innerHTML = `<div class="ctrl">${stageData[k].left}</div><div class="ctrl">${stageData[k].right}</div>`;
+    }
+    document.querySelectorAll(".stage-btn").forEach(b => b.addEventListener("click", () => renderStage(Number(b.dataset.stage))));
+    renderStage(1);
+
+    let criticEnabled = true;
+    const btnCritic = document.getElementById("btn_critic");
+    const btnNoCritic = document.getElementById("btn_nocritic");
+    const hintEl = document.getElementById("ablation_hint");
+    function setCriticMode(on) {
+      criticEnabled = on;
+      btnCritic.classList.toggle("active", on);
+      btnNoCritic.classList.toggle("active", !on);
+      hintEl.textContent = on
+        ? "重点高亮：With Critic（绿）承接 H 步后远期自举与推力回稳；虚线为 No Critic（红）消融对照。"
+        : "消融模式：仅用 H 步短窗 BPTT（红实线），观察截断边缘短视与踉跄/摔倒风险；绿虚线为参考。";
+      sim();
+    }
+    btnCritic.addEventListener("click", () => setCriticMode(true));
+    btnNoCritic.addEventListener("click", () => setCriticMode(false));
+
+    const cRec = document.getElementById("chart_rec");
+    const ctxRec = cRec.getContext("2d");
+    const cSurv = document.getElementById("chart_surv");
+    const ctxSurv = cSurv.getContext("2d");
+
+    function sim() {
+      const H = Number(document.getElementById("H").value);
+      const gamma = Number(document.getElementById("gamma").value);
+      const dBase = Number(document.getElementById("d").value);
+      const imp = Number(document.getElementById("imp").value);
+      const tPush = Math.min(H - 1, Number(document.getElementById("push").value));
+
+      document.getElementById("v_H").textContent = H;
+      document.getElementById("v_gamma").textContent = gamma.toFixed(3);
+      document.getElementById("v_d").textContent = dBase.toFixed(2);
+      document.getElementById("v_imp").textContent = imp.toFixed(2);
+      document.getElementById("v_push").textContent = tPush;
+
+      let errWith = 0.05, errNo = 0.05;
+      let survWith = 1.0, survNo = 1.0;
+      const eWithSeries = [errWith], eNoSeries = [errNo];
+      const sWithSeries = [survWith], sNoSeries = [survNo];
+
+      let recWith = H, recNo = H, foundWith = false, foundNo = false;
+      for (let t = 1; t <= H; t++) {
+        const pushSpike = (t === tPush) ? imp * 1.15 : 0;
+        const horizonLeak = Math.max(0, (t - (H - 8)) / 8) * imp * 0.22;
+
+        // With Critic: 远期自举抑制短视，推力后更快衰减回稳
+        errWith = Math.min(1.2, errWith * 0.80 + pushSpike + 0.015 * imp);
+        // No Critic: 缺少 H 步外价值锚点，回稳更慢且更易持续踉跄
+        errNo = Math.min(1.2, errNo * 0.93 + pushSpike + horizonLeak + 0.03 * imp);
+
+        const dWith = Math.min(0.45, dBase + Math.max(0, errWith - 0.35) * 0.22);
+        const dNo = Math.min(0.55, dBase * 1.2 + Math.max(0, errNo - 0.28) * 0.36);
+        survWith *= (1 - dWith);
+        survNo *= (1 - dNo);
+
+        eWithSeries.push(errWith);
+        eNoSeries.push(errNo);
+        sWithSeries.push(survWith);
+        sNoSeries.push(survNo);
+
+        if (t > tPush && !foundWith && errWith < 0.14) { recWith = t - tPush; foundWith = true; }
+        if (t > tPush && !foundNo && errNo < 0.14) { recNo = t - tPush; foundNo = true; }
+      }
+
+      document.getElementById("out_c_with").textContent = survWith.toFixed(3);
+      document.getElementById("out_c_no").textContent = survNo.toFixed(3);
+      document.getElementById("out_rec").textContent = `${recWith} vs ${recNo} 步`;
+      document.getElementById("out_gH").textContent = Math.pow(gamma, H).toFixed(3);
+
+      const draw = (ctx, canvas, sA, sB, maxV, title, dashedA, dashedB) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = 34, w = canvas.width - pad * 2, h = canvas.height - pad * 2;
+
+        // 推力时刻竖线
+        const px = pad + (tPush / H) * w;
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "rgba(251,191,36,0.55)";
+        ctx.beginPath(); ctx.moveTo(px, pad); ctx.lineTo(px, pad + h); ctx.stroke();
+        ctx.restore();
+
+        const plot = (arr, color, dashed) => {
+          ctx.save();
+          ctx.setLineDash(dashed ? [6, 5] : []);
+          ctx.beginPath();
+          arr.forEach((v, i) => {
+            const x = pad + (i / H) * w;
+            const y = pad + (1 - Math.min(1, v / maxV)) * h;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.restore();
+        };
+        plot(sA, "#34d399", dashedA);
+        plot(sB, "#fb7185", dashedB);
+
+        ctx.fillStyle = "#94a3b8"; ctx.font = "12px sans-serif";
+        ctx.fillText(`${title}  |  黄线: t_push=${tPush}`, pad, 18);
+      };
+
+      draw(ctxRec, cRec, eWithSeries, eNoSeries, 1.2, "推力后姿态偏差 (绿: With Critic, 红: No Critic)", !criticEnabled, criticEnabled);
+      draw(ctxSurv, cSurv, sWithSeries, sNoSeries, 1.0, "软生存权重 c_t (绿: With Critic, 红: No Critic)", !criticEnabled, criticEnabled);
+    }
+
+    ["H", "gamma", "d", "imp", "push"].forEach(id => document.getElementById(id).addEventListener("input", sim));
+    sim();
+  </script>
+</body>
+</html>

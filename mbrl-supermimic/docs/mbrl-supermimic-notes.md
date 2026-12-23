@@ -2,7 +2,7 @@
 
 > **关联文献**：*SuperMimic: Scaling Humanoid Whole-Body Control with One Differentiable World Model*（CoRL 2026 Oral，arXiv:2610.28480）  
 > **核心定位**：面向人形机器人全身运动控制（Humanoid Whole-Body Control）与大规模动作库扩展的高效 MBRL 范式——保留非可微物理仿真器作为真实动力学采样底座，拟合**跨动作共享的可微动力学世界模型 $f_\omega$**，通过**短时域想象展开 + BPTT 解析梯度**更新策略 $\pi_\theta$，并由价值网络 **$V_\psi$** 承接远期回报与外部扰动回稳。  
-> **在线交互式工作台**：[MBRL & SuperMimic Workbench（GitHub Pages）](https://hanwu0604.github.io/RL_KnowledgeBase/mbrl-supermimic/web/mbrl-supermimic-workbench.html)（源码：[mbrl-supermimic-workbench.html](../web/mbrl-supermimic-workbench.html)）
+> **在线交互式工作台**：[MBRL & SuperMimic 全景工作台](https://hanwu0604.github.io/RL_KnowledgeBase/mbrl-supermimic/web/mbrl-supermimic-workbench.html)（源码：[mbrl-supermimic-workbench.html](../web/mbrl-supermimic-workbench.html)） · [SuperMimic 科研细节与 Critic 消融沙盒](https://hanwu0604.github.io/RL_KnowledgeBase/mbrl-supermimic/web/supermimic-details-workbench.html)（源码：[supermimic-details-workbench.html](../web/supermimic-details-workbench.html)）
 
 ---
 
