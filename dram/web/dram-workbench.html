@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DRAM 论文精读笔记 | arXiv: 2609.32453</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <!-- KaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer="" src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <style>
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0.5rem 0;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 font-sans antialiased transition-colors duration-200 selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 translate-y-20 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2">
+    <svg class="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+    <span id="toast-msg">已复制到剪贴板</span>
+  </div>
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 h-14 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- Mobile Menu Button -->
+        <button id="mobile-menu-btn" class="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="打开目录">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+        <div class="flex items-center gap-2 truncate">
+          <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">DR</span>
+          <span class="font-semibold text-sm sm:text-base tracking-tight truncate">Simplexity Robotics · 论文精读</span>
+          <span class="hidden sm:inline-block text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono">arXiv:2609.32453</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button onclick="copyMarkdown()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" title="复制 Markdown 笔记（适配 GitHub / Obsidian）">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+          <span class="hidden md:inline">复制 MD</span>
+        </button>
+        <button onclick="downloadMarkdown()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" title="下载 .md 文件">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+          <span class="hidden sm:inline">下载 MD</span>
+        </button>
+        <button onclick="downloadHTML()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors" title="下载单文件 HTML（可直接部署至 GitHub Pages）">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+          <span class="hidden sm:inline">导出 HTML</span>
+        </button>
+        <button id="theme-toggle" class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="切换主题">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Sidebar Overlay -->
+  <div id="sidebar-overlay" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs hidden lg:hidden"></div>
+
+  <!-- Main Layout -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-8">
+    <!-- Left Sidebar TOC -->
+    <aside id="sidebar" class="fixed lg:sticky top-14 left-0 z-40 w-64 h-[calc(100vh-3.5rem)] bg-white lg:bg-transparent dark:bg-slate-950 lg:dark:bg-transparent border-r lg:border-r-0 border-slate-200 dark:border-slate-800 p-5 lg:py-8 lg:px-0 overflow-y-auto -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3 px-2">目录导航</div>
+      <nav id="toc-nav" class="space-y-1 text-sm">
+        <a href="#meta" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">论文概览与元数据</a>
+        <a href="#sec-1" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">一、核心定位与设计哲学</a>
+        <a href="#lab-1" class="toc-link block px-2.5 py-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 font-medium hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors">⚡ 交互：维度流转演示器</a>
+        <a href="#sec-2" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">二、Sec 3.1 框架概览</a>
+        <a href="#sec-3" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">三、Sec 3.2 READ 与 FUSE</a>
+        <a href="#lab-2" class="toc-link block px-2.5 py-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 font-medium hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors">⚡ 交互：守旧 vs 记新模拟器</a>
+        <a href="#sec-4" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">四、Sec 3.3 帧同步联合写入</a>
+        <a href="#sec-5" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">五、Sec 3.4 训练与部署</a>
+        <a href="#sec-6" class="toc-link block px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors">六、实验表现与技术栈定位</a>
+      </nav>
+
+      <div class="mt-8 p-3.5 rounded-xl bg-slate-100/80 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-2">
+        <div class="font-semibold text-slate-700 dark:text-slate-300">GitHub 知识库导入提示</div>
+        <p class="leading-relaxed">点击顶部 <strong>导出 HTML</strong> 可直接放入 GitHub Pages；点击 <strong>下载 MD</strong> 可无缝导入 GitHub 仓库或 Obsidian。</p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 py-8 pb-24 space-y-12">
+
+      <!-- Metadata Hero Card -->
+      <section id="meta" class="scroll-mt-20">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs">
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">冻结骨干 Frozen Backbone</span>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">O(1) 固定容量</span>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">Read–Fuse–Write</span>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/70">帧同步联合写入</span>
+          </div>
+
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug mb-3">
+            DRAM: Delta-rule Recurrent Associative Memory for Robot Manipulation Policies
+          </h1>
+          <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
+            面向机器人操作策略的 Delta-rule 循环联想记忆：在保持预训练 VLM / 视觉骨干完全冻结的前提下，外挂一个固定容量的后置记忆模块，通过帧同步联合写入与零初始化门控残差，解决长时序依赖与部分可观测（POMDP）控制难题。
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-sm">
+            <span class="font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg">arXiv: 2609.32453</span>
+            <a href="https://arxiv.org/abs/2609.32453" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition-colors">
+              Abstract 摘要页
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+            </a>
+            <a href="https://arxiv.org/html/2609.32453v1" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-medium transition-colors">
+              HTML 全文
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 1: Core Positioning -->
+      <section id="sec-1" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          一、核心定位与设计哲学
+        </h2>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <h3 class="font-semibold text-slate-900 dark:text-white mb-2">解决什么痛点？</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              现有预训练机器人策略骨干（VLA / DiT）通常只依赖当前帧或极短历史窗口，在长时序、部分可观测（POMDP，如物体被遮挡、需要记住前序子任务状态）任务上表现脆弱。直接解冻 VLM 做长序列微调既昂贵又极易破坏预训练表征。
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <h3 class="font-semibold text-slate-900 dark:text-white mb-2">第 1 帧初始化与严格执行顺序</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              每个回合（Episode）开始时，记忆状态 $S_0^{(h)}$ 重置为<strong>全零矩阵 $\mathbf{0} \in \mathbb{R}^{d_k \times d_v}$</strong>。每一帧严格按 <strong class="text-indigo-600 dark:text-indigo-400">READ $\to$ FUSE $\to$ WRITE</strong> 依赖执行：第 1 帧读出全零历史，输出保持当前观测 $X_1^Q$，随后再将 $(K_1, V_1)$ 写入 $S_1$ 供第 2 帧读取，杜绝“当前帧读到自己”。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Module 1: Read -> Fuse -> Write Tensor Flow -->
+      <section id="lab-1" class="scroll-mt-20">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border-2 border-indigo-200/80 dark:border-indigo-900/70 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 bg-indigo-50/70 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-900/60 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Interactive Lab 01</div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Read → Fuse → Write 维度流转与张量形状演示器</h2>
+            </div>
+            <!-- Interface Mode Toggle -->
+            <div class="inline-flex rounded-xl bg-white dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+              <button id="mode-shared" onclick="setMode('shared')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition-colors">共享源 (DiT, M = N)</button>
+              <button id="mode-separate" onclick="setMode('separate')" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">分离源 (π0.5, M ≠ N)</button>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-6">
+            <!-- Sliders Control Panel -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">查询 M</span>
+                  <span id="val-M" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">256</span>
+                </div>
+                <input id="slider-M" type="range" min="4" max="512" step="4" value="256" class="w-full accent-indigo-600 cursor-pointer opacity-50" oninput="updateShapes()" disabled="">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">写入 N</span>
+                  <span id="val-N" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">256</span>
+                </div>
+                <input id="slider-N" type="range" min="16" max="512" step="16" value="256" class="w-full accent-indigo-600 cursor-pointer" oninput="updateShapes()">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">骨干 D</span>
+                  <span id="val-D" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">1024</span>
+                </div>
+                <input id="slider-D" type="range" min="256" max="2048" step="128" value="1024" class="w-full accent-indigo-600 cursor-pointer" oninput="updateShapes()">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">多头 H</span>
+                  <span id="val-H" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">8</span>
+                </div>
+                <input id="slider-H" type="range" min="1" max="16" step="1" value="8" class="w-full accent-indigo-600 cursor-pointer" oninput="updateShapes()">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">键维 d_k</span>
+                  <span id="val-dk" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">64</span>
+                </div>
+                <input id="slider-dk" type="range" min="16" max="256" step="16" value="64" class="w-full accent-indigo-600 cursor-pointer" oninput="updateShapes()">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-600 dark:text-slate-400">值维 d_v</span>
+                  <span id="val-dv" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">64</span>
+                </div>
+                <input id="slider-dv" type="range" min="16" max="256" step="16" value="64" class="w-full accent-indigo-600 cursor-pointer" oninput="updateShapes()">
+              </div>
+            </div>
+
+            <!-- 6 Step Tabs -->
+            <div class="flex flex-wrap gap-2" id="step-tabs">
+              <button onclick="setStep(0)" data-step="0" class="step-tab px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-600 bg-indigo-600 text-white shadow-xs transition-all">Step 0 · 初始输入</button>
+              <button onclick="setStep(1)" data-step="1" class="step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all">Step 1 · 线性投影与归一化</button>
+              <button onclick="setStep(2)" data-step="2" class="step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all">Step 2 · READ 检索</button>
+              <button onclick="setStep(3)" data-step="3" class="step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all">Step 3 · FUSE 零初始化融合</button>
+              <button onclick="setStep(4)" data-step="4" class="step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all">Step 4 · WRITE 门控计算</button>
+              <button onclick="setStep(5)" data-step="5" class="step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all">Step 5 · WRITE 线性求解</button>
+            </div>
+
+            <!-- Dynamic Step Display -->
+            <div id="step-content" class="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-5 space-y-4"></div>
+
+            <!-- 3 Dimension Conservation Laws -->
+            <div class="grid sm:grid-cols-3 gap-3 pt-2">
+              <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60">
+                <div class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">规律 1 · 记忆尺寸恒定 O(1)</div>
+                <div class="text-xs text-slate-600 dark:text-slate-400">无论任务多长，记忆矩阵 $S_t$ 永远锁死为 <span id="law-S" class="font-mono font-semibold text-emerald-700 dark:text-emerald-300">(8, 64, 64)</span></div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60">
+                <div class="text-xs font-semibold text-indigo-700 dark:text-indigo-400 mb-1">规律 2 · 输出流无缝还原</div>
+                <div class="text-xs text-slate-600 dark:text-slate-400">经过 FUSE 投影 $f_O$ 后，$Y_t$ 精确还原为 <span id="law-Y" class="font-mono font-semibold text-indigo-700 dark:text-indigo-300">(256, 1024)</span></div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60">
+                <div class="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">规律 3 · 求解方阵与 N 无关</div>
+                <div class="text-xs text-slate-600 dark:text-slate-400">对称正定矩阵 $A$ 仅为 <span id="law-A" class="font-mono font-semibold text-amber-700 dark:text-amber-300">(64, 64)</span>，不随视觉 patch 数 $N$ 膨胀</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Section 3.1 Framework Overview -->
+      <section id="sec-2" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          二、Section 3.1 框架概览（Framework Overview）
+        </h2>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 space-y-4 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300">
+          <p>在控制步 $t$，冻结的 VLM 骨干网络编码当前帧观测，输出一组帧级潜空间 token 序列 $X_t = \{X_t^Q, X_t^K, X_t^V\}$，保留帧级序列粒度而非池化为单向量：</p>
+          $$X_t^Q \in \mathbb{R}^{M \times D_Q}, \qquad X_t^K \in \mathbb{R}^{N \times D_K}, \qquad X_t^V \in \mathbb{R}^{N \times D_V} \tag{5}$$
+          <p>经过 LayerNorm 归一化 $Z_t^{\{\cdot\}} = \mathrm{LN}(X_t^{\{\cdot\}})$ 后，线性投影至自定义记忆空间并对 $Q, K$ 做按行 $\ell_2$ 归一化：</p>
+          $$Q_t^{(h)} = \mathrm{Norm}\big(Z_t^Q W_Q^{(h)}\big), \qquad K_t^{(h)} = \mathrm{Norm}\big(Z_t^K W_K^{(h)}\big), \qquad V_t^{(h)} = Z_t^V W_V^{(h)} \tag{6}$$
+          <p>每层由 $H$ 个独立联想记忆状态承载历史，其大小与回合长度无关：</p>
+          $$\mathcal{S}_t = \big\{S_t^{(h)} \in \mathbb{R}^{d_k \times d_v} \mid h = 1, \dots, H\big\} \tag{7}$$
+          <p>记忆模块核心执行三个基本原语（规定数据依赖关系）：</p>
+          $$\begin{aligned}
+            \mathrm{READ}: R_t &amp;= \mathrm{Read}(Q_t, S_{t-1}) &amp; (8) \\
+            \mathrm{FUSE}: Y_t &amp;= \mathrm{Fuse}(X_t^Q, R_t) &amp; (9) \\
+            \mathrm{WRITE}: S_t &amp;= \mathrm{Write}(K_t, V_t, S_{t-1}, \gamma_t, \beta_t) &amp; (10)
+          \end{aligned}$$
+        </div>
+
+        <!-- Shared vs Separate Cards -->
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-semibold text-slate-900 dark:text-white">共享源接口（Shared-source）</h3>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">DiT 宿主 · M = N</span>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              $X_t^Q, X_t^K, X_t^V$ 取自同一骨干序列。$\mathrm{FUSE}$ 返回融合序列 $Y_t$ 直接替代原序列向后堆叠，动作头无需任何修改即可通过原有接口读取 $Y_t$。
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-semibold text-slate-900 dark:text-white">分离源接口（Separate-source）</h3>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400">π0.5 宿主 · M ≠ N</span>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              从骨干潜表征提取写入源 $X_t^K, X_t^V$，搭配独立的查询槽（query slots）$X_t^Q$。读出结果作为额外上下文，与未经改动的宿主 token 流并行输入策略。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Section 3.2 READ & FUSE -->
+      <section id="sec-3" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          三、Section 3.2 READ 与 FUSE（记忆访问与历史融合）
+        </h2>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 space-y-4 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300">
+          <p><strong>READ（帧级检索）</strong>：在任何写入之前，用当前帧查询 $Q_t$ 从更新前状态 $S_{t-1}$ 并行检索历史，沿特征维拼接多头输出：</p>
+          $$R_t^{(h)} = \frac{Q_t^{(h)} S_{t-1}^{(h)}}{\sqrt{d_k}} \in \mathbb{R}^{M \times d_v}, \qquad R_t = \Big\|_{h=1}^{H} R_t^{(h)} \in \mathbb{R}^{M \times H d_v} \tag{11}$$
+          <p><strong>FUSE（零初始化门控残差）</strong>：通过门控残差分支将历史读出 $R_t$ 融回查询流：</p>
+          $$Y_t = \mathrm{Fuse}(X_t^Q, R_t) = X_t^Q + f_O\big(\sigma(f_G(X_t^Q)) \odot R_t\big) \tag{12}$$
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 text-sm space-y-1.5">
+            <p><strong>拆穿数学包装：</strong></p>
+            <ul class="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400">
+              <li>$f_G: \mathbb{R}^{D_Q} \to \mathbb{R}^{H d_v}$ 就是带偏置的普通线性层 <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">nn.Linear(D_Q, H * d_v)</code>，配合 $\sigma(\cdot)$ 充当 $(0,1)$ 通道阀门。</li>
+              <li>$f_O: \mathbb{R}^{H d_v} \to \mathbb{R}^{D_Q}$ 就是输出投影线性层 <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">nn.Linear(H * d_v, D_Q)</code>，采用<strong>全零初始化</strong>，使 FUSE 在第 0 步成为精确恒等映射 $Y_t = X_t^Q$，保证接入冻结大模型时不破坏原有特征分布。</li>
+            </ul>
+          </div>
+
+          <!-- PyTorch Pseudocode Box -->
+          <div class="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100">
+            <div class="flex items-center justify-between px-4 py-2 bg-slate-800/90 border-b border-slate-700/80 text-xs">
+              <span class="font-mono text-slate-300">fuse_module.py · PyTorch 伪代码</span>
+              <button onclick="copyCode()" class="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                复制代码
+              </button>
+            </div>
+            <pre id="pytorch-code" class="p-4 text-xs sm:text-sm font-mono overflow-x-auto leading-relaxed"><code><span class="text-slate-400"># 定义两个普通线性层</span>
+f_G = nn.Linear(D_Q, H * d_v, bias=<span class="text-amber-300">True</span>)
+f_O = nn.Linear(H * d_v, D_Q, bias=<span class="text-amber-300">True</span>)
+
+<span class="text-slate-400"># 关键一步：f_O 全零初始化，确保第 0 步为精确恒等映射</span>
+nn.init.zeros_(f_O.weight)
+nn.init.zeros_(f_O.bias)
+
+<span class="text-slate-400"># 前向融合（对应公式 12）</span>
+gate = torch.sigmoid(f_G(X_Q))   <span class="text-slate-400"># Shape: (M, H * d_v), 范围 (0, 1)</span>
+Y = X_Q + f_O(gate * R)          <span class="text-slate-400"># Shape: (M, D_Q), 无缝还原骨干维度</span></code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Module 2: Retain Old vs Write New Simulator -->
+      <section id="lab-2" class="scroll-mt-20">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-200/80 dark:border-emerald-900/70 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 bg-emerald-50/70 dark:bg-emerald-950/40 border-b border-emerald-100 dark:border-emerald-900/60">
+            <div class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Interactive Lab 02</div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">公式 (15)–(17) 帧同步联合写入：“守旧 vs 记新”模拟器</h2>
+          </div>
+
+          <div class="p-6 space-y-6">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 text-center">
+              $$S_t = \arg\min_{S \in \mathbb{R}^{d_k \times d_v}} \underbrace{\frac{1}{2}\|S - \bar{S}\|_F^2}_{\text{守旧锚定项}} + \underbrace{\frac{1}{2}\|W_t^{1/2}(K_t S - V_t)\|_F^2}_{\text{记新拟合项}}$$
+            </div>
+
+            <!-- Sliders -->
+            <div class="grid sm:grid-cols-3 gap-5">
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between text-xs mb-2">
+                  <span class="font-medium text-slate-700 dark:text-slate-300">帧级保留门控 $\gamma_t$</span>
+                  <span id="sim-gamma-val" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">0.90</span>
+                </div>
+                <input id="sim-gamma" type="range" min="0.10" max="0.99" step="0.01" value="0.90" class="w-full accent-emerald-600 cursor-pointer" oninput="updateSimulator()">
+                <div class="text-[11px] text-slate-500 mt-1">控制旧记忆 $\bar{S} = \gamma_t S_{t-1}$ 的整体软衰减</div>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between text-xs mb-2">
+                  <span class="font-medium text-slate-700 dark:text-slate-300">写入门控 $\beta$</span>
+                  <span id="sim-beta-val" class="font-mono font-bold text-indigo-600 dark:text-indigo-400">0.50</span>
+                </div>
+                <input id="sim-beta" type="range" min="0.01" max="0.99" step="0.01" value="0.50" class="w-full accent-indigo-600 cursor-pointer" oninput="updateSimulator()">
+                <div class="text-[11px] text-slate-500 mt-1">截断上限 $\hat{\beta} \le 0.99$，决定当前 token 重要度</div>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between text-xs mb-2">
+                  <span class="font-medium text-slate-700 dark:text-slate-300">相同关联重复次数 $n$</span>
+                  <span id="sim-n-val" class="font-mono font-bold text-amber-600 dark:text-amber-400">1</span>
+                </div>
+                <input id="sim-n" type="range" min="1" max="10" step="1" value="1" class="w-full accent-amber-600 cursor-pointer" oninput="updateSimulator()">
+                <div class="text-[11px] text-slate-500 mt-1">观察有界证据累积 $nw/(1+nw) &lt; 1$</div>
+              </div>
+            </div>
+
+            <!-- Live Metrics -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">几率比权重 $w = \hat{\beta}/(1-\hat{\beta})$</div>
+                <div id="metric-w" class="text-lg font-mono font-bold text-slate-900 dark:text-white mt-0.5">1.00</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">等效写入强度 $nw/(1+nw)$</div>
+                <div id="metric-eff" class="text-lg font-mono font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">50.0%</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">覆盖方向旧记忆残留</div>
+                <div id="metric-cov-old" class="text-lg font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">45.0%</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">未覆盖方向旧记忆保留</div>
+                <div id="metric-uncov-old" class="text-lg font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">90.0%</div>
+              </div>
+            </div>
+
+            <!-- Visual Bar Charts -->
+            <div class="grid sm:grid-cols-2 gap-5">
+              <!-- Chart A: Covered Direction -->
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-sm font-semibold text-slate-900 dark:text-white">(a) 当前帧 $K_t$ 覆盖方向</h4>
+                  <span class="text-[11px] px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">精准纠偏替换</span>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-slate-600 dark:text-slate-400">新观测写入占比 $\frac{nw}{1+nw}$</span>
+                      <span id="bar-cov-new-txt" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">50.0%</span>
+                    </div>
+                    <div class="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div id="bar-cov-new" class="h-full bg-indigo-500 rounded-full transition-all duration-200" style="width: 50%"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-slate-600 dark:text-slate-400">旧记忆残留占比 $\frac{\gamma_t}{1+nw}$</span>
+                      <span id="bar-cov-old-txt" class="font-mono font-semibold text-amber-600 dark:text-amber-400">45.0%</span>
+                    </div>
+                    <div class="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div id="bar-cov-old" class="h-full bg-amber-500 rounded-full transition-all duration-200" style="width: 45%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Chart B: Uncovered Direction -->
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-sm font-semibold text-slate-900 dark:text-white">(b) 当前帧未触及的历史方向</h4>
+                  <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">温和软衰减保护</span>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-slate-600 dark:text-slate-400">新观测干扰</span>
+                      <span class="font-mono font-semibold text-slate-400">0.0%</span>
+                    </div>
+                    <div class="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div class="h-full bg-slate-400 rounded-full" style="width: 0%"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-slate-600 dark:text-slate-400">旧记忆保留比例 $\gamma_t$</span>
+                      <span id="bar-uncov-old-txt" class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">90.0%</span>
+                    </div>
+                    <div class="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div id="bar-uncov-old" class="h-full bg-emerald-500 rounded-full transition-all duration-200" style="width: 90%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Section 3.3 Frame-Synchronous Joint Write -->
+      <section id="sec-4" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          四、Section 3.3 帧同步联合写入（Frame-Synchronous Joint Write）
+        </h2>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 space-y-4 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300">
+          <p><strong>1. 帧级保留门控与 token 级写入权重</strong>：</p>
+          $$\gamma_t^{(h)} = \exp\big\{-\exp(a_h)\,\zeta(\bar{g}_t u_{\gamma, h} + b_{\gamma, h})\big\} \in (0, 1), \qquad \bar{S}_{t-1}^{(h)} = \gamma_t^{(h)} S_{t-1}^{(h)} \tag{13}$$
+          $$\beta_{t,i}^{(h)} = \sigma(g_{t,i} u_{\beta, h} + b_{\beta, h}), \qquad \hat{\beta}_{t,i}^{(h)} = \min(\beta_{t,i}^{(h)}, 0.99), \qquad w_{t,i}^{(h)} = p_i \frac{\hat{\beta}_{t,i}^{(h)}}{1 - \hat{\beta}_{t,i}^{(h)}} \le 99 \tag{14}$$
+
+          <p><strong>2. 联合优化闭式解与实际线性求解</strong>：对公式 (15) 求导得对称正定矩阵 $A \triangleq I_{d_k} + K_t^\top W_t K_t$，闭式解为：</p>
+          $$S_t = A^{-1}\bar{S} + A^{-1} K_t^\top W_t V_t \tag{16}$$
+          <p>工程实现中不显式求逆 $A^{-1}$，而是令 $S_t = \bar{S} + \Delta$，通过 Cholesky 等求解器直接解增量方程：</p>
+          $$A \Delta = K_t^\top W_t (V_t - K_t \bar{S}) \tag{17}$$
+
+          <div class="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 text-sm">
+            <strong class="text-amber-800 dark:text-amber-300">为什么不做顺序逐 token 写入？</strong>
+            <p class="mt-1 text-slate-600 dark:text-slate-400">
+              同一帧的视觉 token 同时到达，空间排列没有时间先后含义。若沿用文本 Delta-rule 逐 token 迭代 $N$ 次，每次更新都会改变后续 token 的预测基准，导致最终记忆状态依赖任意序列化顺序（引发近因偏差 recency bias）。帧同步联合写入则将整帧视为单次同时观测。
+            </p>
+          </div>
+
+          <div class="grid sm:grid-cols-3 gap-3 pt-2">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div class="font-semibold text-slate-900 dark:text-white text-sm mb-1">(i) 单 token 对应性</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">单条单位范数关联 $(k,v)$ 且 $w=\hat{\beta}/(1-\hat{\beta})$ 时，严格退化为门控 Delta-rule。</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div class="font-semibold text-slate-900 dark:text-white text-sm mb-1">(ii) 帧内置换不变性</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">对 $K_t, V_t$ 的行与 $W_t$ 对角元素做相同置换，$S_t$ 保持完全不变。</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div class="font-semibold text-slate-900 dark:text-white text-sm mb-1">(iii) 有界证据累积</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">同一关联重复 $n$ 次，等效强度为 $nw/(1+nw) &lt; 1$，单调强化且有界饱和。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Section 3.4 Training & Deployment -->
+      <section id="sec-5" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          五、Section 3.4 训练与部署（TBPTT 与两层优化目标）
+        </h2>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 space-y-5 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-xs font-semibold uppercase text-indigo-600 dark:text-indigo-400 mb-1">内层 · 单帧前向算子</div>
+              <div class="font-semibold text-slate-900 dark:text-white mb-1">公式 (15) / (17) 线性求解</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">并非训练 Loss，而是确定的记忆更新规则。<strong>训练和推理部署时每一帧都要算</strong>，一步求解无需迭代梯度下降。</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-xs font-semibold uppercase text-emerald-600 dark:text-emerald-400 mb-1">外层 · 网络训练目标</div>
+              <div class="font-semibold text-slate-900 dark:text-white mb-1">公式 (18) Flow Matching 损失 $\mathcal{L}_{\mathrm{FM}}$</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">无任何记忆重构辅助损失，仅用下游动作预测损失监督，梯度穿过 TBPTT 窗口与可微求解器，自动塑造记忆内容。</p>
+            </div>
+          </div>
+
+          $$\mathbf{a}_t^\tau = (1 - \tau)\mathbf{a}_t + \tau\epsilon, \qquad u_t = \epsilon - \mathbf{a}_t, \qquad \mathcal{L}_{\mathrm{FM}} = \mathbb{E}\big\|v_{\theta,\psi}(\mathbf{a}_t^\tau, \tau, c_t, R_t) - u_t\big\|_2^2 \tag{18}$$
+
+          <!-- Training vs Deployment Table -->
+          <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr class="bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200">
+                  <th class="p-3 font-semibold border-b border-slate-200 dark:border-slate-700">对比维度</th>
+                  <th class="p-3 font-semibold border-b border-slate-200 dark:border-slate-700">训练阶段（Training）</th>
+                  <th class="p-3 font-semibold border-b border-slate-200 dark:border-slate-700">推理部署阶段（Deployment）</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800 text-slate-600 dark:text-slate-400">
+                <tr>
+                  <td class="p-3 font-medium text-slate-900 dark:text-slate-200">公式 (17) 线性求解</td>
+                  <td class="p-3"><strong>需要</strong>（TBPTT 窗口内每帧前向求解）</td>
+                  <td class="p-3"><strong>需要</strong>（每来一帧观测触发一次读—写更新）</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-slate-900 dark:text-slate-200">反向传播与冻结范围</td>
+                  <td class="p-3">冻结视觉编码器与 VLM；仅在窗口边界 detach 记忆状态</td>
+                  <td class="p-3">纯前向推理，所有网络权重固定</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-slate-900 dark:text-slate-200">与 Action Chunk 配合</td>
+                  <td class="p-3">窗口内连续展开多帧，有效帧损失跨 rank 取平均</td>
+                  <td class="p-3">每帧更新记忆，动作专家按需去噪；跨块保持、跨回合清零</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-slate-900 dark:text-slate-200">显存与计算开销</td>
+                  <td class="p-3">激活显存随 TBPTT 窗口长度线性增长</td>
+                  <td class="p-3">显存与单步计算均为<strong>常数 $O(1)$</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 6: Experiments & Tech Stack -->
+      <section id="sec-6" class="scroll-mt-20 space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <span class="w-1.5 h-6 rounded-full bg-indigo-600 inline-block"></span>
+          六、实验表现与技术栈定位
+        </h2>
+
+        <!-- Real-world & LIBERO Results -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-semibold text-slate-900 dark:text-white">真机实验表现（Table 4）与 LIBERO 稳健性</h3>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-medium">LIBERO-Goal 稳住 98.00% 不掉点</span>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-6">
+            <!-- Insertion -->
+            <div class="space-y-3">
+              <div class="flex justify-between items-baseline">
+                <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Insertion（插入子任务）</span>
+                <span class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">+10.0%</span>
+              </div>
+              <div class="space-y-2 text-xs">
+                <div>
+                  <div class="flex justify-between mb-1 text-slate-500"><span>DiT（无记忆基线）</span><span class="font-mono">90.0%</span></div>
+                  <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-slate-400 rounded-full" style="width: 90%"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between mb-1 font-medium text-indigo-600 dark:text-indigo-400"><span>DiT + DRAM</span><span class="font-mono font-bold">100.0%</span></div>
+                  <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-indigo-600 rounded-full" style="width: 100%"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Full Task -->
+            <div class="space-y-3">
+              <div class="flex justify-between items-baseline">
+                <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Full Task（长程完整任务）</span>
+                <span class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">+85.0% 质变</span>
+              </div>
+              <div class="space-y-2 text-xs">
+                <div>
+                  <div class="flex justify-between mb-1 text-slate-500"><span>DiT（无记忆基线）</span><span class="font-mono">0.0%</span></div>
+                  <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-slate-400 rounded-full" style="width: 0%"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between mb-1 font-medium text-emerald-600 dark:text-emerald-400"><span>DiT + DRAM</span><span class="font-mono font-bold">85.0%</span></div>
+                  <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width: 85%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Complementary Tech Stack Cards -->
+        <div class="grid sm:grid-cols-3 gap-4">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <div class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mb-1">空间 / 动力学残差 RL</div>
+            <h3 class="font-bold text-slate-900 dark:text-white mb-1.5">CANDO</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              与 DRAM 共享“冻结预训练底模 + 外挂轻量模块”哲学。CANDO 用门控噪声+动作双空间残差突破真机灵巧手控制上限，DRAM 补齐时间维度记忆短板。
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <div class="text-xs font-mono text-emerald-600 dark:text-emerald-400 mb-1">3DGS 虚实协同 RL</div>
+            <h3 class="font-bold text-slate-900 dark:text-white mb-1.5">TwinRL</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              通过 3DGS 运动学数字孪生预热 Critic 并定向点名真机 HiL 纠偏，解决 OOD 空间探索效率问题，与 DRAM 的长时序状态追踪正交互补。
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5">
+            <div class="text-xs font-mono text-amber-600 dark:text-amber-400 mb-1">潜空间物理推理</div>
+            <h3 class="font-bold text-slate-900 dark:text-white mb-1.5">LaST-R1</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              在动作执行前引入自适应物理潜空间 CoT 推理（LAPO），强化前瞻性物理动力学推演；DRAM 则负责回顾性历史状态记忆。
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Scripts -->
+  <script>
+    // ---------- Toast Helper ----------
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+      }, 2400);
+    }
+
+    // ---------- Theme Toggle ----------
+    const htmlEl = document.documentElement;
+    const savedTheme = localStorage.getItem('dram-theme');
+    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      htmlEl.classList.add('dark');
+    }
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      htmlEl.classList.toggle('dark');
+      localStorage.setItem('dram-theme', htmlEl.classList.contains('dark') ? 'dark' : 'light');
+    });
+
+    // ---------- Mobile Sidebar ----------
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+    const menuBtn = document.getElementById('mobile-menu-btn');
+    function toggleSidebar(open) {
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        overlay.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        overlay.classList.add('hidden');
+      }
+    }
+    menuBtn.addEventListener('click', () => toggleSidebar(sidebar.classList.contains('-translate-x-full')));
+    overlay.addEventListener('click', () => toggleSidebar(false));
+    document.querySelectorAll('.toc-link').forEach(link => {
+      link.addEventListener('click', () => toggleSidebar(false));
+    });
+
+    // ---------- Active TOC Highlight ----------
+    const sections = document.querySelectorAll('main section[id]');
+    const tocLinks = document.querySelectorAll('.toc-link');
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'font-semibold', 'text-slate-900', 'dark:text-white'));
+          const active = document.querySelector(`.toc-link[href="#${entry.target.id}"]`);
+          if (active) active.classList.add('bg-slate-100', 'dark:bg-slate-800', 'font-semibold', 'text-slate-900', 'dark:text-white');
+        }
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    sections.forEach(s => observer.observe(s));
+
+    // ---------- Interactive Lab 1: Tensor Shape Flow ----------
+    let lab1State = { mode: 'shared', M: 256, N: 256, D: 1024, H: 8, dk: 64, dv: 64, step: 0 };
+
+    function setMode(mode) {
+      lab1State.mode = mode;
+      const btnShared = document.getElementById('mode-shared');
+      const btnSep = document.getElementById('mode-separate');
+      const sliderM = document.getElementById('slider-M');
+      if (mode === 'shared') {
+        btnShared.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition-colors';
+        btnSep.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors';
+        sliderM.value = document.getElementById('slider-N').value;
+        sliderM.disabled = true;
+        sliderM.classList.add('opacity-50');
+      } else {
+        btnSep.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition-colors';
+        btnShared.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors';
+        sliderM.disabled = false;
+        sliderM.classList.remove('opacity-50');
+        sliderM.value = 16;
+      }
+      updateShapes();
+    }
+
+    function setStep(stepIdx) {
+      lab1State.step = stepIdx;
+      document.querySelectorAll('.step-tab').forEach(btn => {
+        const idx = parseInt(btn.getAttribute('data-step'), 10);
+        if (idx === stepIdx) {
+          btn.className = 'step-tab px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-600 bg-indigo-600 text-white shadow-xs transition-all';
+        } else {
+          btn.className = 'step-tab px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all';
+        }
+      });
+      renderStepContent();
+    }
+
+    function updateShapes() {
+      const N = parseInt(document.getElementById('slider-N').value, 10);
+      if (lab1State.mode === 'shared') {
+        document.getElementById('slider-M').value = N;
+      }
+      lab1State.M = parseInt(document.getElementById('slider-M').value, 10);
+      lab1State.N = N;
+      lab1State.D = parseInt(document.getElementById('slider-D').value, 10);
+      lab1State.H = parseInt(document.getElementById('slider-H').value, 10);
+      lab1State.dk = parseInt(document.getElementById('slider-dk').value, 10);
+      lab1State.dv = parseInt(document.getElementById('slider-dv').value, 10);
+
+      document.getElementById('val-M').textContent = lab1State.M;
+      document.getElementById('val-N').textContent = lab1State.N;
+      document.getElementById('val-D').textContent = lab1State.D;
+      document.getElementById('val-H').textContent = lab1State.H;
+      document.getElementById('val-dk').textContent = lab1State.dk;
+      document.getElementById('val-dv').textContent = lab1State.dv;
+
+      document.getElementById('law-S').textContent = `(${lab1State.H}, ${lab1State.dk}, ${lab1State.dv})`;
+      document.getElementById('law-Y').textContent = `(${lab1State.M}, ${lab1State.D})`;
+      document.getElementById('law-A').textContent = `(${lab1State.dk}, ${lab1State.dk})`;
+
+      renderStepContent();
+    }
+
+    function shapeCard(name, shape, desc, color = 'slate') {
+      const colors = {
+        slate: 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100',
+        indigo: 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200',
+        emerald: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200',
+        amber: 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200',
+      };
+      return `
+        <div class="p-3 rounded-xl border ${colors[color]} min-w-[140px] flex-1">
+          <div class="text-xs font-semibold opacity-80">${name}</div>
+          <div class="font-mono text-sm sm:text-base font-bold mt-0.5">${shape}</div>
+          <div class="text-[11px] opacity-75 mt-1">${desc}</div>
+        </div>
+      `;
+    }
+
+    function renderStepContent() {
+      const { M, N, D, H, dk, dv, step, mode } = lab1State;
+      const Hdv = H * dv;
+      const el = document.getElementById('step-content');
+      const steps = [
+        {
+          title: 'Step 0 · 初始输入与 S₀ = 0 重置',
+          desc: mode === 'shared'
+            ? '共享源模式（DiT）：查询源与写入源来自同一骨干 token 序列（M = N）。每回合第 1 帧时记忆矩阵 S₀ 初始化为全零。'
+            : '分离源模式（π0.5）：查询源来自独立查询槽（M 个），写入源来自骨干潜表征（N 个）。每回合第 1 帧 S₀ 为全零。',
+          cards: [
+            shapeCard('查询源 X_t^Q', `(${M}, ${D})`, '来自冻结骨干 / 查询槽', 'indigo'),
+            shapeCard('键源 X_t^K', `(${N}, ${D})`, '当前帧写入键源', 'slate'),
+            shapeCard('值源 X_t^V', `(${N}, ${D})`, '当前帧写入值源', 'slate'),
+            shapeCard('上一帧记忆 S_{t-1}', `(${H}, ${dk}, ${dv})`, '第 1 帧时为全零矩阵 0', 'emerald'),
+          ]
+        },
+        {
+          title: 'Step 1 · 线性投影与行 ℓ₂ 归一化',
+          desc: '经 LayerNorm 后分别通过 W_Q, W_K, W_V 映射到自定义记忆空间，并对 Q_t 和 K_t 做按行 ℓ₂ 归一化（确保键向量单位范数）。',
+          cards: [
+            shapeCard('Q_t', `(${H}, ${M}, ${dk})`, '行 ℓ₂ 归一化 · 与 K 同维 d_k', 'indigo'),
+            shapeCard('K_t', `(${H}, ${N}, ${dk})`, '行 ℓ₂ 归一化 · 写入索引', 'amber'),
+            shapeCard('V_t', `(${H}, ${N}, ${dv})`, '写入内容 · 与 K 逐行配对', 'amber'),
+          ]
+        },
+        {
+          title: 'Step 2 · READ 帧级检索（写入前读取）',
+          desc: `每个头并行计算 R_t^(h) = Q_t^(h) S_{t-1}^(h) / √d_k，单头维度 (${M}, ${dk}) × (${dk}, ${dv}) = (${M}, ${dv})，再沿特征维拼接 H=${H} 个头。`,
+          cards: [
+            shapeCard('Q_t^(h) (单头)', `(${M}, ${dk})`, '当前帧查询', 'indigo'),
+            shapeCard('S_{t-1}^(h) (单头)', `(${dk}, ${dv})`, '更新前历史记忆', 'emerald'),
+            shapeCard('多头拼接读出 R_t', `(${M}, ${Hdv})`, `H × d_v = ${H} × ${dv} = ${Hdv}`, 'indigo'),
+          ]
+        },
+        {
+          title: 'Step 3 · FUSE 零初始化门控残差融合',
+          desc: `f_G 将 X_t^Q 映射到 (${M}, ${Hdv}) 生成 (0,1) 阀门过滤 R_t；零初始化的 f_O 将其投回 (${M}, ${D}) 与 X_t^Q 残差相加。`,
+          cards: [
+            shapeCard('门控 σ(f_G(X_t^Q))', `(${M}, ${Hdv})`, 'nn.Linear + Sigmoid 阀门', 'slate'),
+            shapeCard('历史读出 R_t', `(${M}, ${Hdv})`, '逐元素相乘过滤', 'slate'),
+            shapeCard('融合输出 Y_t', `(${M}, ${D})`, '无缝还原骨干维度，送往动作头', 'indigo'),
+          ]
+        },
+        {
+          title: 'Step 4 · WRITE 门控计算（软衰减 + 写入权重）',
+          desc: `每头算出标量保留门控 γ_t ∈ (0,1) 得衰减旧记忆 S̄；每个写入 token 算出权重 w_{t,i} ≤ 99 构成对角阵 W_t。`,
+          cards: [
+            shapeCard('衰减旧记忆 S̄', `(${H}, ${dk}, ${dv})`, 'S̄ = γ_t · S_{t-1}', 'emerald'),
+            shapeCard('写入权重 W_t', `(${H}, ${N}, ${N})`, `对角阵（代码存为 (${H}, ${N})）`, 'amber'),
+          ]
+        },
+        {
+          title: 'Step 5 · WRITE 线性求解 A Δ = K_tᵀ W_t (V_t - K_t S̄)',
+          desc: `单头构造对称正定方阵 A = I + K_tᵀ W_t K_t，用 Cholesky 一步解出增量 Δ，最终更新 S_t = S̄ + Δ 传给第 t+1 帧。`,
+          cards: [
+            shapeCard('预测误差 V_t - K_t S̄', `(${N}, ${dv})`, '单头 · 旧记忆的 Delta 误差', 'slate'),
+            shapeCard('求解方阵 A (单头)', `(${dk}, ${dk})`, '仅与 d_k 有关，与 N 无关', 'amber'),
+            shapeCard('纠偏增量 Δ (单头)', `(${dk}, ${dv})`, 'A Δ = 右端项 一步解出', 'indigo'),
+            shapeCard('新记忆状态 S_t', `(${H}, ${dk}, ${dv})`, '尺寸恒定 O(1)，传给下一帧', 'emerald'),
+          ]
+        }
+      ];
+
+      const cur = steps[step];
+      el.innerHTML = `
+        <div>
+          <div class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${cur.title}</div>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">${cur.desc}</p>
+        </div>
+        <div class="flex flex-wrap gap-3">${cur.cards.join('')}</div>
+      `;
+    }
+
+    // ---------- Interactive Lab 2: Retain Old vs Write New Simulator ----------
+    function updateSimulator() {
+      const gamma = parseFloat(document.getElementById('sim-gamma').value);
+      const beta = parseFloat(document.getElementById('sim-beta').value);
+      const n = parseInt(document.getElementById('sim-n').value, 10);
+
+      const betaHat = Math.min(beta, 0.99);
+      const w = betaHat / (1 - betaHat);
+      const effWrite = (n * w) / (1 + n * w);
+      const covOld = gamma / (1 + n * w);
+      const uncovOld = gamma;
+
+      document.getElementById('sim-gamma-val').textContent = gamma.toFixed(2);
+      document.getElementById('sim-beta-val').textContent = beta.toFixed(2);
+      document.getElementById('sim-n-val').textContent = n;
+
+      document.getElementById('metric-w').textContent = w.toFixed(2);
+      document.getElementById('metric-eff').textContent = (effWrite * 100).toFixed(1) + '%';
+      document.getElementById('metric-cov-old').textContent = (covOld * 100).toFixed(1) + '%';
+      document.getElementById('metric-uncov-old').textContent = (uncovOld * 100).toFixed(1) + '%';
+
+      document.getElementById('bar-cov-new-txt').textContent = (effWrite * 100).toFixed(1) + '%';
+      document.getElementById('bar-cov-new').style.width = (effWrite * 100).toFixed(1) + '%';
+
+      document.getElementById('bar-cov-old-txt').textContent = (covOld * 100).toFixed(1) + '%';
+      document.getElementById('bar-cov-old').style.width = (covOld * 100).toFixed(1) + '%';
+
+      document.getElementById('bar-uncov-old-txt').textContent = (uncovOld * 100).toFixed(1) + '%';
+      document.getElementById('bar-uncov-old').style.width = (uncovOld * 100).toFixed(1) + '%';
+    }
+
+    // ---------- Clipboard Helper (iFrame-safe) ----------
+    function copyTextFallback(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('复制失败，请手动复制');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copyCode() {
+      const code = document.getElementById('pytorch-code').innerText;
+      copyTextFallback(code, 'PyTorch 伪代码已复制到剪贴板');
+    }
+
+    // ---------- Markdown Export Content ----------
+    const markdownNote = `# DRAM: Delta-rule Recurrent Associative Memory for Robot Manipulation Policies
+
+- **arXiv ID**: \`2609.32453\`
+- **原文链接**: [Abstract](https://arxiv.org/abs/2609.32453) | [HTML 全文](https://arxiv.org/html/2609.32453v1)
+- **核心标签**: \`冻结骨干 Frozen Backbone\` \`O(1) 固定容量\` \`Read–Fuse–Write\` \`帧同步联合写入\`
+
+---
+
+## 一、核心定位与设计哲学
+- **解决痛点**：在保持预训练视觉编码器与 VLM 骨干完全冻结的前提下，外挂固定容量后置记忆模块，解决长时序依赖与部分可观测（POMDP）问题。
+- **初始化与顺序**：每回合开始时 $S_0^{(h)} = \\mathbf{0} \\in \\mathbb{R}^{d_k \\times d_v}$；每个控制步严格按 **READ → FUSE → WRITE** 执行，避免当前帧“读到自己”。
+
+## 二、Section 3.1 框架概览
+- 输入潜序列：$X_t^Q \\in \\mathbb{R}^{M \\times D_Q}, X_t^K \\in \\mathbb{R}^{N \\times D_K}, X_t^V \\in \\mathbb{R}^{N \\times D_V}$。
+- 投影与行 $\\ell_2$ 归一化：$Q_t^{(h)} = \\mathrm{Norm}(Z_t^Q W_Q^{(h)}), K_t^{(h)} = \\mathrm{Norm}(Z_t^K W_K^{(h)}), V_t^{(h)} = Z_t^V W_V^{(h)}$。
+- 两种接口：**共享源（DiT, M = N）** vs **分离源（π0.5, M ≠ N）**。
+- 三大维度守恒：$S_t$ 恒定 $(H, d_k, d_v)$；$Y_t$ 还原为 $(M, D_Q)$；求解矩阵 $A$ 仅为 $(d_k, d_k)$ 与 $N$ 无关。
+
+## 三、Section 3.2 READ 与 FUSE
+- **READ**：$R_t^{(h)} = \\frac{Q_t^{(h)} S_{t-1}^{(h)}}{\\sqrt{d_k}}$，沿特征维拼接为 $R_t \\in \\mathbb{R}^{M \\times H d_v}$。
+- **FUSE**：$Y_t = X_t^Q + f_O(\\sigma(f_G(X_t^Q)) \\odot R_t)$。$f_G, f_O$ 均为普通 \`nn.Linear\`，$f_O$ 采用**全零初始化**保证第 0 步为精确恒等映射。
+
+## 四、Section 3.3 帧同步联合写入
+- **保留门控**：$\\bar{S}_{t-1}^{(h)} = \\gamma_t^{(h)} S_{t-1}^{(h)}$；**写入权重**：$w_{t,i}^{(h)} = p_i \\frac{\\hat{\\beta}_{t,i}^{(h)}}{1 - \\hat{\\beta}_{t,i}^{(h)}} \\le 99$。
+- **联合优化目标**：
+$$S_t = \\arg\\min_{S} \\frac{1}{2}\\|S - \\bar{S}\\|_F^2 + \\frac{1}{2}\\|W_t^{1/2}(K_t S - V_t)\\|_F^2$$
+- **实际线性求解**：令 $A = I_{d_k} + K_t^\\top W_t K_t$，$S_t = \\bar{S} + \\Delta$，解 $A\\Delta = K_t^\\top W_t(V_t - K_t\\bar{S})$。
+- **三条性质**：(i) 单 token 对应性；(ii) 帧内置换不变性；(iii) 有界证据累积 $nw/(1+nw) < 1$。
+
+## 五、Section 3.4 训练与部署（TBPTT）
+- **两层优化目标**：内层公式 (15/17) 是单帧前向更新算子（训练与部署每帧都算）；外层公式 (18) 仅用下游 Flow Matching 损失 $\\mathcal{L}_{\\mathrm{FM}}$ 监督，无额外记忆重构损失。
+- **部署特性**：每帧触发一次读—写更新，动作专家按需去噪；记忆跨动作块保持、跨回合重置，显存与计算开销恒定 $O(1)$。
+
+## 六、实验表现与技术栈定位
+- **真机 Table 4（DiT vs DiT+DRAM）**：Insertion \`90.0% → 100.0%\`；Full Task \`0.0% → 85.0%\`；LIBERO-Goal 稳住 \`98.00%\`。
+- **技术栈互补**：与 **CANDO**（冻结底模 + 空间/动力学残差 RL）、**TwinRL**（3DGS 虚实协同 RL）、**LaST-R1**（潜空间物理推理）正交互补。
+`;
+
+    function copyMarkdown() {
+      copyTextFallback(markdownNote, 'Markdown 笔记已复制，可直接粘贴到 GitHub / Obsidian');
+    }
+
+    function downloadMarkdown() {
+      const blob = new Blob([markdownNote], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'DRAM_arXiv2609.32453_Note.md';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已开始下载 Markdown 笔记');
+    }
+
+    function downloadHTML() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'DRAM_arXiv2609.32453_Note.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出单文件 HTML（可直接部署至 GitHub Pages）');
+    }
+
+    // ---------- Init on Load ----------
+    window.addEventListener('DOMContentLoaded', () => {
+      setMode('shared');
+      setStep(0);
+      updateSimulator();
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    });
+  </script>
+</body>
+</html>
